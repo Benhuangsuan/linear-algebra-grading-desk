@@ -73,7 +73,24 @@ export function ReviewWorkspace({assignment,courseGuidance,submissions,files,onR
             <div>{affected.length?<button className={`deduction-toggle ${expanded.has(s.id)?'open':''}`} aria-expanded={expanded.has(s.id)} onClick={()=>toggle(s.id)}>{affected.some(r=>r.deduction===null||(r.deduction??0)>0)?'扣分点':'备注'} {affected.length}<ChevronDown size={15}/></button>:<span className="subtle">{s.grade?'无扣分':'未批改'}</span>}</div>
             <div className="row-actions">{s.status==='review'&&<button className="confirm-button" disabled={locked} onClick={()=>void confirm(s)}>确认成绩</button>}{mockEnabled&&s.status==='uploaded'&&<button className="text-button" disabled={!ready||locked} onClick={()=>setBatch([s])}>模拟批改</button>}{s.status==='failed'&&<button className="text-button" disabled={locked} onClick={()=>setRegradeId(s.id)}>AI 重试</button>}<ActionMenu label={`更多操作 ${s.studentName}`}><a href={contentUrl(s.fileId)} target="_blank" rel="noreferrer"><ExternalLink size={15}/>查看原稿</a><button disabled={locked||!ready} onClick={()=>void edit(s)}><Pencil size={15}/>{s.grade?'修改评分':'人工评分'}</button>{(s.grade||s.status==='failed')&&s.status!=='confirmed'&&<button disabled={locked||assignment.archived} onClick={()=>setRegradeId(s.id)}>重新 AI 批改…</button>}{mockEnabled&&s.status==='failed'&&!s.grade&&<button disabled={locked||assignment.archived} onClick={()=>setBatch([s])}>模拟重试</button>}<button disabled={locked} onClick={()=>setIdentity(s)}>修改姓名与学号</button>{(s.grade||s.status==='failed')&&<button onClick={()=>void api<History[]>(`/submissions/${s.id}/history`).then(setHistory).catch(e=>setError(String(e)))}>修订记录</button>}{s.grade&&<><button onClick={()=>setReport(s)}>报告</button>{mockEnabled&&s.status!=='confirmed'&&<button disabled={locked||assignment.archived} onClick={()=>setBatch([s])}>重新模拟批改</button>}</>}<button className="danger-text" disabled={locked} onClick={()=>void remove(s)}>删除作业</button></ActionMenu></div>
           </div>
-          {expanded.has(s.id)&&<div className="deduction-details">{s.error&&<p className="danger-text">{s.error}</p>}{affected.map(r=><div className="deduction-item" key={r.key}><strong>{r.key}</strong><span className="deduction-amount">{r.deduction===null?'待核对':r.deduction===0?'备注':`−${r.deduction}`}</span>{r.deduction!==0&&<p>{r.reason||'请补充扣分原因。'}</p>}{r.teacherNote?.trim()&&<p>助教备注（不扣分）：{r.teacherNote}</p>}{r.reviewReason&&<p className="subtle">待核对：{r.reviewReason}</p>}<div className="deduction-tools">{r.pages.map(p=><a key={p} className="text-button" href={`${contentUrl(s.fileId)}#page=${p}`} target="_blank" rel="noreferrer">第 {p} 页<ExternalLink size={12}/></a>)}<button className="text-button" disabled={locked} onClick={()=>void edit(s,r.key)}>修改</button>{r.deduction!==0&&<button className="text-button" onClick={()=>setExplanation({s,key:r.key})}>解释这项扣分</button>}</div></div>)}<button className="text-button" disabled={locked} onClick={()=>void edit(s)}><Plus size={14}/>补充或调整扣分</button></div>}
+          {expanded.has(s.id)&&<div className="deduction-details">
+            {s.error&&<p className="danger-text">{s.error}</p>}
+            {affected.map(r=><div className="deduction-item" key={r.key}>
+              <strong>{r.key}</strong>
+              <span className="deduction-amount">{r.deduction===null?'待核对':r.deduction===0?'备注':`−${r.deduction}`}</span>
+              <div className="deduction-copy">
+                {r.deduction!==0&&<p>{r.reason||'请补充扣分原因。'}</p>}
+                {r.teacherNote?.trim()&&<p>助教备注（不扣分）：{r.teacherNote}</p>}
+              </div>
+              <div className="deduction-tools">
+                {r.pages.map(p=><a key={p} className="text-button" href={`${contentUrl(s.fileId)}#page=${p}`} target="_blank" rel="noreferrer">第 {p} 页<ExternalLink size={12}/></a>)}
+                <button className="text-button" disabled={locked} onClick={()=>void edit(s,r.key)}>修改</button>
+                {r.deduction!==0&&<button className="text-button" onClick={()=>setExplanation({s,key:r.key})}>解释这项扣分</button>}
+              </div>
+              {r.reviewReason&&<p className="deduction-review-note">待核对：{r.reviewReason}</p>}
+            </div>)}
+            <button className="text-button" disabled={locked} onClick={()=>void edit(s)}><Plus size={14}/>补充或调整扣分</button>
+          </div>}
         </article>;
       })}
       {!visible.length&&<div className="list-empty">{submissions.length?'没有匹配的学生作业。':'尚未上传学生作业。'}</div>}
