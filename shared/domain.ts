@@ -77,8 +77,9 @@ export const judgmentSchema = z.object({
 });
 export type Judgment = z.infer<typeof judgmentSchema>;
 export type Grade = { provider: 'mock' | 'manual' | 'deepseek' | 'qwen'; model: string; at: string; version: number; config: Config; rows: Judgment[]; raw: unknown };
-export type Course = { id: string; name: string; createdAt: string };
-export type Assignment = { id: string; courseId: string; title: string; description: string; scope: string; archived: boolean; version: number; config: Config; createdAt: string };
+export const GRADING_GUIDANCE_LIMIT = 4000;
+export type Course = { id: string; name: string; aiGradingInstructions?: string; createdAt: string };
+export type Assignment = { id: string; courseId: string; title: string; description: string; aiGradingInstructions?: string; scope: string; archived: boolean; version: number; config: Config; createdAt: string };
 export type StoredFile = { id: string; assignmentId: string; kind: 'student'|'reference'|'prompt'; name: string; diskName: string; mime: string; size: number; pages: number | null; createdAt: string; text: string; warning: string; referenceLayout?:ReferenceLayout };
 export type Submission = {
   id: string; assignmentId: string; fileId: string; studentName: string; studentId: string;
@@ -86,7 +87,7 @@ export type Submission = {
   grade: Grade | null; review: Judgment[] | null; manualReport: string; reportBase: string;
   error: string; revision: number; updatedAt: string;
 };
-export type History = { id: string; submissionId: string; action: string; at: string; snapshot: Submission };
+export type History = { id: string; submissionId: string; action: string; at: string; snapshot: Submission; regradeNote?: string };
 export type State = { courses: Course[]; assignments: Assignment[]; files: StoredFile[]; submissions: Submission[]; provider: string; mockEnabled?:boolean };
 export function questionKey(q: Pick<Question,'section'|'number'|'part'|'group'>) { return `${q.section} / ${q.group?q.group+' ':''}${q.number}${q.part ? ` / ${q.part}` : ''}`; }
 export function blankQuestion(): Question { return { section:'1.1',number:'',part:'',type:'graded',required:true,maxPoints:null,missingPenalty:null,errorPenalty:null,partialCredit:'',notes:'',prompt:'',answer:'',disputed:false }; }

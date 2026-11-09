@@ -6,17 +6,17 @@ import {join} from 'node:path';
 import {createCanvas} from '@napi-rs/canvas';
 import {batchOptions,checkOptions,reportedReasoningTokens,type FileCheck,type CheckResult,type AiBatch,type AiCall,type BatchOptions,type ProviderId,type Crop} from '../../shared/ai.js';
 import {unitConfig} from '../../shared/units.js';
-import {type Assignment,type Submission,type StoredFile,type Grade,type Config} from '../../shared/domain.js';
+import {type Assignment,type Course,type Submission,type StoredFile,type Grade,type Config} from '../../shared/domain.js';
 import type {Store} from '../store.js';
 import {providerConfig,safeStatus,priceFor,AiError,type Env,type ProviderConfig} from './config.js';
 import {renderPdf,hash,RENDER_VERSION,type PageImage} from './pdf.js';
-import {messagesFor,PROMPT_VERSION} from './prompt.js';
+import {messagesFor,PROMPT_VERSION,type GradingGuidance} from './prompt.js';
 import {complete,assertRequestLimits,requestBytes,type Fetch,type Message,type TransportResult} from './transport.js';
 import {planGrading} from './grading-plan.js';
 import {recoveryKey,findRun,createRun,runCosts,gradeBatches,type GradingRun} from './grading-recovery.js';
 import {estimateInput,cost,accounting,committed} from './budget.js';
 import {validateVision} from './validate.js';
-import {hasFormalResult} from '../../shared/submission-state.js';
+import {aiSelectionReason,hasFormalResult} from '../../shared/submission-state.js';
 import {referenceParseOptions,referenceMessages,referenceCandidate} from './reference.js';
 import {referenceBatchOptions,referenceBatchMessages,referenceBatchCandidate,checkReferenceCompleteness,mergeReferenceQuestions,personalInformation} from './reference-batch.js';
 import {courseConfig} from '../../shared/course.js';
@@ -26,11 +26,11 @@ import type {Question} from '../../shared/domain.js';
 import {gradingBlockers} from '../../shared/ai-readiness.js';
 
 type Cache={id:string;grade:Grade;at:string};
-type Prepared={assignment:Assignment;config:Config;student:PageImage[];references:{id:string;sourceFileId?:string;images:PageImage[]}[];key:string;bytes:Buffer;studentPages:number;sourceHashes:[string,string][]};
+type Prepared={assignment:Assignment;config:Config;student:PageImage[];references:{id:string;sourceFileId?:string;images:PageImage[]}[];key:string;bytes:Buffer;studentPages:number;sourceHashes:[string,string][];guidance?:GradingGuidance};
 export type AiDependencies={fetcher?:Fetch;env?:Env;requestLimitBytes?:number};
-type Save=(s:Submission,action:string)=>Submission;
+type Save=(s:Submission,action:string,regradeNote?:string)=>Submission;
 export class AiService {
-  private checks=new Map<string,{fingerprint:string;at:number;item:FileCheck;prepared?:Prepared;plan?:ReturnType<typeof planGrading>;revision:number;snapshot:string;regrade:boolean;provider:ProviderId;output:number}>();
+  private checks=new Map<string,{fingerprint:string;at:number;item:FileCheck;prepared?:Prepared;plan?:ReturnType<typeof planGrading>;revision:number;snapshot:string;regrade:boolean;regradeNote?:string;provider:ProviderId;output:number}>();
   private checkJobs=new Map<string,{assignmentId:string;tokens:string[]}>();
   private previews=new Map<string,{at:number;binding:string;tokens:Record<string,string>}>();
   private batchPrepared=new Map<string,Map<string,Prepared>>();
@@ -65,9 +65,17 @@ export class AiService {
     if(!c.enabled)throw new AiError('disabled','真实调用未启用，请先按说明设置 AI_ALLOW_PAID=true；Mock 和人工评分仍可用');
     return c;
   }
-  private async prepare(s:Submission,id:ProviderId,maxOutput?:number,snapshot?:Grade):Promise<Prepared>{
+  private courseGuidance(a:Assignment){
+    return this.store.get<Course>('courses',a.courseId)?.aiGradingInstructions?.trim()||undefined;
+  }
+  private settingsSignature(a:Assignment){
+    return hash(JSON.stringify({assignment:a,courseGuidance:this.courseGuidance(a)}));
+  }
+  private async prepare(s:Submission,id:ProviderId,maxOutput?:number,snapshot?:Grade,regradeNote?:string):Promise<Prepared>{
     const c=this.config(id);if(maxOutput!==undefined)c.maxOutput=maxOutput;const renderOptions={maxEdge:id==='deepseek'?4096:8192};
     const stored=this.store.get<Assignment>('assignments',s.assignmentId);const assignment=stored&&snapshot?{...stored,version:snapshot.version,config:snapshot.config}:stored;if(!assignment)throw new AiError('missing','作业不存在');
+    const instructions=snapshot?{}:{course:this.courseGuidance(assignment),assignment:assignment.aiGradingInstructions?.trim()||undefined,regrade:regradeNote||undefined};
+    const guidance=Object.values(instructions).some(Boolean)?instructions:undefined;
     const allFiles=this.store.all<StoredFile>('files').filter(f=>f.assignmentId===assignment.id);
     const blocker=gradingBlockers(assignment,allFiles)[0];if(blocker)throw new AiError(blocker.code,blocker.message);
     const config=unitConfig(assignment.config);
@@ -86,18 +94,19 @@ export class AiService {
     }
     if(!references.length&&allFiles.some(f=>f.kind!=='student'&&f.mime!=='application/pdf'))throw new AiError('file','请补充 PDF 版参考材料，DOCX 原件已保留；真实批改不使用可能丢失公式的文本预览');
     if(!references.length&&config.questions.some(q=>q.type==='graded'&&!q.answer.trim()))throw new AiError('reference','需要 PDF 参考答案或已确认的完整参考解');
-    const bytes=await readFile(join(this.store.uploads,file.diskName));
+    const bytes=await readFile(join(this.store.uploads,file.diskName)).catch(()=>{throw new AiError('file','学生 PDF 无法读取，请核对原件或重新上传');});
     if(bytes.length>30*1024*1024)throw new AiError('file','文件超过 30 MB 上传限制');
     if(!file.pages||file.pages<1||file.pages>100)throw new AiError('file','PDF 页数须为 1～100 页，请重新上传核对');
     const student=await renderPdf(bytes,cacheRoot,undefined,{...renderOptions,expectedPages:file.pages??undefined});const studentPages=file.pages??Math.max(...student.map(p=>p.page));
-    const key=hash(JSON.stringify({student:hash(bytes),submission:s.id,version:assignment.version,config,refHashes,provider:id,model:c.model,prompt:PROMPT_VERSION,renderer:RENDER_VERSION,maxOutput:c.maxOutput}));
-    sourceHashes.push([file.id,hash(bytes)]);return {assignment,config,student,references,key,bytes,studentPages,sourceHashes};
+    const key=hash(JSON.stringify({student:hash(bytes),submission:s.id,version:assignment.version,config,refHashes,provider:id,model:c.model,prompt:PROMPT_VERSION,renderer:RENDER_VERSION,maxOutput:c.maxOutput,guidance}));
+    sourceHashes.push([file.id,hash(bytes)]);return {assignment,config,student,references,key,bytes,studentPages,sourceHashes,guidance};
   }
   private outstanding(id:string){return this.store.all<AiCall>('ai_calls').filter(c=>c.batchId===id);}
   private async call(c:ProviderConfig,messages:Message[],info:{batchId:string;submissionId:string;assignmentId:string;version:number;pages:number;purpose:AiCall['purpose'];attempt:number;runId?:string;partId?:string},per:number,total:number,signal?:AbortSignal,reference?:{resultId:string;fileId:string;fileHash:string;sections:string[];pages:number[]},retain?:(result:TransportResult&{callId:string})=>void){
     if(this.closed||signal?.aborted)throw new AiError('cancelled','任务已停止');
     const batch=this.store.get<AiBatch>('ai_batches',info.batchId);
     if(batch?.materialSignatures){const s=this.store.get<Submission>('submissions',info.submissionId);if(!s||batch.materialSignatures[s.id]!==await this.materialSignature(s,c.id,c.maxOutput))throw new AiError('version','材料或规则已变化，已暂停调用，请重新检查并授权');}
+    if(this.closed||signal?.aborted)throw new AiError('cancelled','任务已停止');
     assertRequestLimits(c,messages);const input=estimateInput(c,messages);
     if(input+c.maxOutput>980000)throw new AiError('input_limit','输入超过模型安全上下文限制；未省略页面');
     const price=priceFor(c,input);const reserve=cost(price,input,c.maxOutput);
@@ -248,12 +257,17 @@ export class AiService {
   private async materialSignature(s:Submission,id:ProviderId,output:number){
     const a=this.store.get<Assignment>('assignments',s.assignmentId);
     if(!a||a.archived)throw new AiError('protected','作业不存在或已归档');
+    const courseGuidance=this.courseGuidance(a);
     const files=this.store.all<StoredFile>('files').filter(f=>f.assignmentId===a.id&&(f.kind!=='student'||f.id===s.fileId));
     if(!files.some(f=>f.id===s.fileId))throw new AiError('file','学生 PDF 不存在，请重新上传');
     const contents=[];
-    for(const f of files){if(!/^[a-f0-9-]+\.(pdf|docx)$/.test(f.diskName))throw new AiError('file','文件路径无效');contents.push([f,hash(await readFile(join(this.store.uploads,f.diskName)))]);}
+    for(const f of files){
+      if(!/^[a-f0-9-]+\.(pdf|docx)$/.test(f.diskName))throw new AiError('file','文件路径无效');
+      const bytes=await readFile(join(this.store.uploads,f.diskName)).catch(()=>{throw new AiError('file',(f.kind==='student'?'学生 PDF':'参考材料')+'无法读取，请核对原件或重新上传');});
+      contents.push([f,hash(bytes)]);
+    }
     const c=this.config(id);
-    return hash(JSON.stringify({assignment:a,contents,submission:s.id,file:s.fileId,provider:id,model:c.model,output,renderer:RENDER_VERSION,prompt:PROMPT_VERSION,limit:this.deps.requestLimitBytes}));
+    return hash(JSON.stringify({assignment:a,contents,submission:s.id,file:s.fileId,provider:id,model:c.model,output,renderer:RENDER_VERSION,prompt:PROMPT_VERSION,limit:this.deps.requestLimitBytes,courseGuidance}));
   }
   startCheck(assignmentId:string,body:unknown):CheckResult{
     const o=checkOptions.parse(body),a=this.store.get<Assignment>('assignments',assignmentId);
@@ -268,16 +282,16 @@ export class AiService {
       const s=this.store.get<Submission>('submissions',sid);
       if(!s||s.assignmentId!==assignmentId)throw new AiError('missing','提交不属于当前作业');
       const token=randomUUID();tokens.push(token);
-      const entry={fingerprint:'',at:Date.now(),item:{submissionId:sid,state:'checking' as FileCheck['state'],message:'正在检查'},revision:s.revision,snapshot:JSON.stringify(s),regrade:o.regrade,provider:o.provider,output} as NonNullable<ReturnType<typeof this.checks.get>>;
+      const entry={fingerprint:'',at:Date.now(),item:{submissionId:sid,state:'checking' as FileCheck['state'],message:'正在检查'},revision:s.revision,snapshot:JSON.stringify(s),regrade:o.regrade,regradeNote:o.regradeNote||undefined,provider:o.provider,output} as NonNullable<ReturnType<typeof this.checks.get>>;
       this.checks.set(token,entry);
       this.checkTail=this.checkTail.then(async()=>{
         await new Promise<void>(resolve=>setTimeout(resolve,0));if(this.closed)return;
         try{
           if(['confirmed','queued','processing'].includes(s.status))throw new AiError('protected','成绩已确认或已有任务，请先重开审核或结束原任务');
           entry.fingerprint=await this.materialSignature(s,o.provider,output);
-          const existing=[...this.checks.entries()].find(([t,e])=>t!==token&&Date.now()-e.at<15*60000&&e.item.state==='ready'&&e.fingerprint===entry.fingerprint&&e.revision===s.revision&&e.regrade===o.regrade);
-          const p=existing?.[1].prepared??await this.prepare(s,o.provider,output);
-          const c={...this.config(o.provider),maxOutput:output},plan=existing?.[1].plan??planGrading(c,p.config,p.references,p.student,s.id,this.deps.requestLimitBytes);
+          const existing=[...this.checks.entries()].find(([t,e])=>t!==token&&Date.now()-e.at<15*60000&&e.item.state==='ready'&&e.fingerprint===entry.fingerprint&&e.revision===s.revision&&e.regrade===o.regrade&&e.regradeNote===entry.regradeNote);
+          const p=existing?.[1].prepared??await this.prepare(s,o.provider,output,undefined,entry.regradeNote);
+          const c={...this.config(o.provider),maxOutput:output},plan=existing?.[1].plan??planGrading(c,p.config,p.references,p.student,s.id,this.deps.requestLimitBytes,p.guidance);
           const reuseExisting=!o.regrade&&s.grade?.provider===o.provider&&(s.grade.raw as {cacheKey?:string}|null)?.cacheKey===p.key;
           if(hasFormalResult(s)&&!o.regrade&&!reuseExisting)throw new AiError('protected','已有批改结果，请明确选择重新批改');
           if(this.store.get<Submission>('submissions',sid)?.revision!==s.revision||entry.fingerprint!==await this.materialSignature(s,o.provider,output))throw new AiError('version','检查期间材料或规则变化，请重新检查');
@@ -298,7 +312,8 @@ export class AiService {
   }
   // Compatibility for older API clients: a synchronous receipt, never a whole-plan estimate.
   async preview(assignmentId:string,body:unknown){
-    const options=batchOptions.parse(body),j=this.startCheck(assignmentId,options);
+    const {skipQuickCheck:_skip,requestId:_requestId,...options}=batchOptions.parse(body);
+    const j=this.startCheck(assignmentId,options);
     while(!this.checkResult(assignmentId,j.id).done){if(this.closed)throw new AiError('cancelled','服务已停止');await new Promise(r=>setTimeout(r,20));}
     const result=this.checkResult(assignmentId,j.id),bad=result.items.find(i=>i.state!=='ready');if(bad)throw new AiError('check',bad.message);
     const tokens=Object.fromEntries(result.items.map(i=>[i.submissionId,i.token!]));
@@ -319,18 +334,34 @@ export class AiService {
   }
   async enqueue(assignmentId:string,body:unknown){
     if(this.referenceParsing)throw new AiError('busy','参考页面辅助整理正在进行，请等待结束后再批改');
-    const options=batchOptions.parse(body);
+    const {skipQuickCheck,requestId,...options}=batchOptions.parse(body);
+    const batchId=requestId??randomUUID();
+    if(this.store.get<AiBatch>('ai_batches',batchId))throw new AiError('duplicate','本次批改已提交，请查看批次与费用');
     if(new Set(options.ids).size!==options.ids.length)throw new AiError('duplicate','提交列表重复');
     if(this.store.all<AiBatch>('ai_batches').some(b=>['running','paused'].includes(b.status)&&b.items.some(i=>options.ids.includes(i.submissionId)&&['queued','processing'].includes(i.state))))throw new AiError('duplicate','这些作业已有任务，请续跑或取消原任务');
     if(this.explaining)throw new AiError('busy','AI 追问正在进行，请稍后再试');
     const c=this.requireConfig(options.provider);c.maxOutput=options.maxOutputTokens??c.maxOutput;
+    const assignment=this.store.get<Assignment>('assignments',assignmentId);
+    if(!assignment||assignment.archived)throw new AiError('protected','作业不存在或已归档');
+    if(options.expectedVersion!==undefined&&options.expectedVersion!==assignment.version)throw new AiError('version','规则已变化，请刷新后批改');
+    const settingsSignature=this.settingsSignature(assignment);
+    const blocker=gradingBlockers(assignment,this.store.all<StoredFile>('files'))[0];
+    if(blocker)throw new AiError(blocker.code,blocker.message);
     let tokens=options.checkTokens;
     if(!tokens&&options.previewToken){const p=this.previews.get(options.previewToken);if(p&&Date.now()-p.at<15*60000&&p.binding===JSON.stringify(Object.entries({...options,expectedVersion:options.expectedVersion??this.store.get<Assignment>('assignments',assignmentId)!.version,maxOutputTokens:options.maxOutputTokens??this.config(options.provider).maxOutput,previewToken:undefined,checkTokens:undefined}).filter(([,v])=>v!==undefined).sort(([a],[b])=>a.localeCompare(b))))tokens=p.tokens;}
-    if(!tokens)throw new AiError('version','请先检查所选文件，再明确授权开始批改');
+    if(!tokens&&!skipQuickCheck)throw new AiError('version','请先检查所选文件，或明确确认跳过快速检查');
     const prepared=new Map<string,Prepared>(),signatures:Record<string,string>={},items=[];
     for(const sid of options.ids){
-      const e=this.checks.get(tokens[sid]??''),s=this.store.get<Submission>('submissions',sid);
-      if(!s||s.assignmentId!==assignmentId||!e||e.item.submissionId!==sid||e.item.state!=='ready'||!e.prepared||!e.plan||Date.now()-e.at>=15*60000||e.provider!==options.provider||e.output!==c.maxOutput||e.regrade!==options.regrade||e.snapshot!==JSON.stringify(s)||e.revision!==s.revision||['confirmed','queued','processing'].includes(s.status))throw new AiError('version','所选文件的检查已失效，请重新检查');
+      const s=this.store.get<Submission>('submissions',sid);
+      if(skipQuickCheck){
+        if(!s||s.assignmentId!==assignmentId)throw new AiError('missing','提交不属于当前作业');
+        const reason=aiSelectionReason(s,options.regrade);
+        if(reason)throw new AiError('protected',reason);
+        items.push({submissionId:sid,reuseExisting:false,recoveryRunId:undefined,prior:0,reserve:0});
+        continue;
+      }
+      const e=this.checks.get(tokens?.[sid]??'');
+      if(!s||s.assignmentId!==assignmentId||!e||e.item.submissionId!==sid||e.item.state!=='ready'||!e.prepared||!e.plan||Date.now()-e.at>=15*60000||e.provider!==options.provider||e.output!==c.maxOutput||e.regrade!==options.regrade||e.regradeNote!==(options.regradeNote||undefined)||e.snapshot!==JSON.stringify(s)||e.revision!==s.revision||['confirmed','queued','processing'].includes(s.status))throw new AiError('version','所选文件的检查已失效，请重新检查');
       if(e.fingerprint!==await this.materialSignature(s,options.provider,c.maxOutput))throw new AiError('version','材料或规则已变化，请重新检查');
       const p=e.prepared,plan=e.plan,run=plan.direct?undefined:findRun(this.store,recoveryKey(p.key,plan));
       const reuseExisting=!options.regrade&&sCache(s,p.key,options.provider),cached=reuseExisting||!options.regrade&&!!this.validCache(p.key);
@@ -342,20 +373,23 @@ export class AiService {
     // Reserve only the next actual request, never all hypothetical future calls.
     const priorTotal=items.reduce((n,i)=>n+i.prior,0),first=items.find(i=>!i.reuseExisting);
     if(priorTotal+(first?.reserve??0)>options.totalBudget+1e-8)throw new AiError('budget','第一笔必要请求的预留超过本批预算，请调整预算或减少所选文件');
-    const a=this.store.get<Assignment>('assignments',assignmentId)!;
-    if(a.archived||options.expectedVersion!==undefined&&options.expectedVersion!==a.version)throw new AiError('version','规则已变化，请重新检查');
+    const a=this.store.get<Assignment>('assignments',assignmentId);
+    if(!a||a.archived||this.settingsSignature(a)!==settingsSignature)throw new AiError('version','规则已变化，请重新检查');
+    if(this.store.get<AiBatch>('ai_batches',batchId))throw new AiError('duplicate','本次批改已提交，请查看批次与费用');
     if(this.store.all<AiBatch>('ai_batches').some(b=>['running','paused'].includes(b.status)&&b.items.some(i=>options.ids.includes(i.submissionId)&&['queued','processing'].includes(i.state))))throw new AiError('duplicate','这些作业已有任务');
-    for(const sid of options.ids){const e=this.checks.get(tokens[sid])!,s=this.store.get<Submission>('submissions',sid);if(!s||s.revision!==e.revision||['confirmed','queued','processing'].includes(s.status))throw new AiError('version','记录已更新，请重新检查');}
-    const at=new Date().toISOString();const batch:AiBatch={id:randomUUID(),assignmentId,provider:options.provider,options:{...options,maxOutputTokens:c.maxOutput},configVersion:a.version,materialSignatures:signatures,recoveryRunIds:items.flatMap(i=>i.recoveryRunId?[i.recoveryRunId]:[]),status:items.every(i=>i.reuseExisting)?'completed':'running',items:items.map(i=>({submissionId:i.submissionId,state:i.reuseExisting?'completed':'queued',error:''})),createdAt:at,updatedAt:at};
-    this.store.transaction(()=>{this.store.putAi('ai_batches',batch);for(const item of batch.items.filter(i=>i.state==='queued')){const s=this.store.get<Submission>('submissions',item.submissionId)!;if(s.status==='confirmed'||['queued','processing'].includes(s.status))throw new AiError('protected','记录已更新，不能覆盖');this.save({...s,status:'queued',error:''},'明确授权视觉批改排队');}});
+    if(!skipQuickCheck)for(const sid of options.ids){const e=this.checks.get(tokens?.[sid]??''),s=this.store.get<Submission>('submissions',sid);if(!e||!s||s.revision!==e.revision||['confirmed','queued','processing'].includes(s.status))throw new AiError('version','记录已更新，请重新检查');}
+    const at=new Date().toISOString();const batch:AiBatch={id:batchId,assignmentId,provider:options.provider,options:{...options,maxOutputTokens:c.maxOutput},configVersion:a.version,settingsSignature:skipQuickCheck?settingsSignature:undefined,materialSignatures:signatures,recoveryRunIds:items.flatMap(i=>i.recoveryRunId?[i.recoveryRunId]:[]),status:items.every(i=>i.reuseExisting)?'completed':'running',items:items.map(i=>({submissionId:i.submissionId,state:i.reuseExisting?'completed':'queued',error:''})),createdAt:at,updatedAt:at};
+    this.store.transaction(()=>{this.store.putAi('ai_batches',batch);for(const item of batch.items.filter(i=>i.state==='queued')){const s=this.store.get<Submission>('submissions',item.submissionId)!;if(s.status==='confirmed'||['queued','processing'].includes(s.status))throw new AiError('protected','记录已更新，不能覆盖');this.save({...s,status:'queued',error:''},options.regrade?'明确授权重新 AI 批改':'明确授权视觉批改排队',options.regradeNote||undefined);}});
     this.batchPrepared.set(batch.id,prepared);void this.drain();return {batchId:batch.id};
   }
   private async grade(p:Prepared,s:Submission,b:AiBatch,signal:AbortSignal):Promise<Grade>{
     const cached=!b.options.regrade&&this.validCache(p.key);if(cached)return cached.grade;
     const c={...this.requireConfig(b.provider),maxOutput:b.options.maxOutputTokens??8192};let result;let attempt=0;
-    const plan=planGrading(c,p.config,p.references,p.student,s.id,this.deps.requestLimitBytes);
+    const plan=planGrading(c,p.config,p.references,p.student,s.id,this.deps.requestLimitBytes,p.guidance);
     if(!plan.direct){
       const key=recoveryKey(p.key,plan),run=findRun(this.store,key)??createRun(key,s.id,p.assignment.id);this.store.putAi('grading_runs',run);
+      const fresh=this.store.get<AiBatch>('ai_batches',b.id)!;
+      if(!fresh.recoveryRunIds?.includes(run.id))this.store.putAi('ai_batches',{...fresh,recoveryRunIds:[...(fresh.recoveryRunIds??[]),run.id]});
       const grade=await gradeBatches(this.store,c,p.config,p.references,plan,run,s.id,p.studentPages,(messages,partId,purpose,pages,retain)=>{
         if(this.store.get<AiBatch>('ai_batches',b.id)?.status==='paused')throw new AiError('paused','已暂停后续调用，成功批次已保留；点击“继续批次”后续跑，不会把未处理页面视为漏做');
         return this.call(c,messages,{batchId:b.id,submissionId:s.id,assignmentId:p.assignment.id,version:p.assignment.version,pages,purpose,attempt:runCosts(this.store,run).filter(x=>x.partId===partId).length+1,runId:run.id,partId},b.options.perSubmissionBudget,b.options.totalBudget,signal,undefined,retain);
@@ -363,7 +397,7 @@ export class AiService {
       return {...grade,version:p.assignment.version,raw:{...(grade.raw as object),cacheKey:p.key}};
     }
     for(;;){
-      try{attempt++;result=await this.call(c,messagesFor(p.config,p.references,p.student,s.id),{batchId:b.id,submissionId:s.id,assignmentId:p.assignment.id,version:p.assignment.version,pages:p.studentPages,purpose:'grade',attempt},b.options.perSubmissionBudget,b.options.totalBudget,signal);break;}
+      try{attempt++;result=await this.call(c,plan.direct,{batchId:b.id,submissionId:s.id,assignmentId:p.assignment.id,version:p.assignment.version,pages:p.studentPages,purpose:'grade',attempt},b.options.perSubmissionBudget,b.options.totalBudget,signal);break;}
       catch(e){if(!(e instanceof AiError)||!e.retryable||attempt>0||signal.aborted)throw e;await new Promise(r=>setTimeout(r,250*attempt));}
     }
     let parsed=this.validate(result,p.config,p.studentPages);
@@ -374,7 +408,7 @@ export class AiService {
       const zoom:PageImage[]=[];
       try{
         for(const crop of parsed.zoomRequests)zoom.push(...await renderPdf(p.bytes,join(this.store.dir,'ai-cache'),crop,{maxEdge:b.provider==='deepseek'?4096:8192}));
-        result=await this.call(c,messagesFor(p.config,p.references,p.student,s.id,zoom),{batchId:b.id,submissionId:s.id,assignmentId:p.assignment.id,version:p.assignment.version,pages:p.studentPages,purpose:'zoom',attempt:1},b.options.perSubmissionBudget,b.options.totalBudget,signal);
+        result=await this.call(c,messagesFor(p.config,p.references,p.student,s.id,zoom,p.guidance),{batchId:b.id,submissionId:s.id,assignmentId:p.assignment.id,version:p.assignment.version,pages:p.studentPages,purpose:'zoom',attempt:1},b.options.perSubmissionBudget,b.options.totalBudget,signal);
         parsed=this.validate(result,p.config,p.studentPages);
         grade={...grade,model:result.model,rows:parsed.rows,raw:{initial:grade.raw,content:result.content,usage:result.usage,prompt:PROMPT_VERSION,cacheKey:p.key}};
         if(parsed.zoomRequests.length)grade.rows=grade.rows.map(r=>({...r,needsReview:true,reviewReason:'已达到本轮放大次数上限，请人工复查'}));
@@ -394,7 +428,19 @@ export class AiService {
         this.controller=new AbortController();this.activeBatch=b.id;
         let stage:'prepare'|'request'|'save'='prepare';
         try{
-          const p=this.batchPrepared.get(b.id)?.get(s.id)??await this.prepare(s,b.provider,b.options.maxOutputTokens??8192);if(this.closed)break;if(p.assignment.version!==b.configVersion)throw new AiError('version','规则已变化，请明确发起新批改');
+          const output=b.options.maxOutputTokens??8192;
+          const assignment=this.store.get<Assignment>('assignments',s.assignmentId);
+          if(!assignment||assignment.archived||assignment.version!==b.configVersion||
+            b.settingsSignature&&b.settingsSignature!==this.settingsSignature(assignment))throw new AiError('version','规则已变化，请明确发起新批改');
+          const signature=b.settingsSignature?await this.materialSignature(s,b.provider,output):undefined;
+          if(b.materialSignatures?.[s.id]&&signature&&b.materialSignatures[s.id]!==signature)throw new AiError('version','材料已变化，请明确发起新批改');
+          const p=this.batchPrepared.get(b.id)?.get(s.id)??await this.prepare(s,b.provider,output,undefined,b.options.regradeNote);
+          if(this.closed)break;
+          if(signature){
+            if(signature!==await this.materialSignature(s,b.provider,output))throw new AiError('version','材料或规则已变化，请明确发起新批改');
+            const fresh=this.store.get<AiBatch>('ai_batches',b.id)!;
+            this.store.putAi('ai_batches',{...fresh,materialSignatures:{...fresh.materialSignatures,[s.id]:signature}});
+          }
           stage='request';
           const resultGrade=await this.grade(p,s,b,this.controller.signal);const grade={...resultGrade,raw:{...(resultGrade.raw as object),sourceHashes:p.sourceHashes}};if(this.closed)break;
           if(this.controller.signal.aborted)throw new AiError('cancelled','批次已取消，未覆盖既有结果');

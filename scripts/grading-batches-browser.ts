@@ -1,3 +1,4 @@
+import {APP_VERSION} from '../shared/version.js';
 import {chromium,expect} from '@playwright/test';
 import express from 'express';
 import {existsSync,writeFileSync} from 'node:fs';
@@ -13,7 +14,7 @@ page.on('pageerror',e=>errors.push(e.message));await page.route('https://**',r=>
 const modal=page.getByRole('dialog'),rows=page.getByTestId('submission-row');
 async function authorize(){await page.getByLabel('已核对本次计分题目与扣分规则').check();await page.getByLabel('学生与参考 PDF 页面已去除姓名、学号等身份信息').check();await page.getByLabel('同意将本次页面图像、参考材料及规则发送给所选服务，可能产生费用').check();await modal.getByRole('button',{name:'快速检查',exact:true}).click();await expect(modal).toContainText('已检查',{timeout:60000});}
 try{
- await page.goto(h.base+'/?course='+h.assignment.courseId+'&assignment='+h.assignment.id);await expect(page).toHaveTitle(/2\.13\.0/);await expect(rows).toHaveCount(1);
+ await page.goto(h.base+'/?course='+h.assignment.courseId+'&assignment='+h.assignment.id);await expect(page).toHaveTitle('线代作业批改平台 '+APP_VERSION);await expect(rows).toHaveCount(1);
  await rows.first().getByRole('checkbox').check();await page.getByRole('button',{name:'AI 批改已选（1）',exact:true}).click();await page.getByLabel('每份预算',{exact:true}).fill('0.01');await authorize();
  await page.getByRole('button',{name:'开始 AI 批改',exact:true}).click();await expect(modal).toContainText('第一笔必要请求的预留超过每份预算');expect(h.seen).toHaveLength(0);
  await page.getByLabel('每份预算',{exact:true}).fill('20');await page.getByLabel('批次预算',{exact:true}).fill('100');await authorize();await expect(modal).toContainText('可批改');await page.screenshot({path:join(h.dir,'optimized-batch-preview.png'),fullPage:true});

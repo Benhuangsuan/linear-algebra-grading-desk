@@ -1,6 +1,6 @@
 {
   "name": "linear-algebra-grading-desk",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -27,6 +27,7 @@
     "test:reference-recovery": "tsx scripts/reference-recovery-browser.ts",
     "test:grading-batches": "tsx scripts/grading-batches-browser.ts",
     "test:grading-ux": "tsx scripts/grading-ux-browser.ts",
+    "test:grading-guidance": "tsx scripts/grading-guidance-browser.ts",
     "preview:grading-ux": "tsx scripts/preview-grading-ux.ts"
   },
   "dependencies": {

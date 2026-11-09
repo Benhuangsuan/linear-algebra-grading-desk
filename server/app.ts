@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { Store } from './store.js';
 import { inspectFile, normalizeFilename, inferIdentity } from './files.js';
 import { MockProvider, manualGrade } from './provider.js';
-import { configSchema, judgmentSchema, validateRows, configurationWarnings, type Assignment, type Course, type Submission, type StoredFile, type History } from '../shared/domain.js';
+import { configSchema, judgmentSchema, validateRows, configurationWarnings, GRADING_GUIDANCE_LIMIT, type Assignment, type Course, type Submission, type StoredFile, type History } from '../shared/domain.js';
 import {courseConfig,parseCourseMaterials} from '../shared/course.js';
 import { inferredNameCorrection } from './identity.js';
 import { gradesCsv } from './grades-export.js';
@@ -21,6 +21,8 @@ import {APP_VERSION} from '../shared/version.js';
 class HttpError extends Error {constructor(readonly status:number,message:string){super(message);}}
 function fail(status:number,message:string):never {throw new HttpError(status,message);}
 const now=()=>new Date().toISOString();
+const gradingInstructions=z.string().trim().max(GRADING_GUIDANCE_LIMIT).optional();
+const courseBody=z.object({name:z.string().trim().min(1).max(200),aiGradingInstructions:gradingInstructions});
 export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
   const app=express();const store=new Store(dataDir);const provider=new MockProvider();
   const mockEnabled=(aiDependencies.env??process.env).ENABLE_MOCK_UI==='true';
@@ -40,7 +42,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
   const assignment=(id:string)=>store.get<Assignment>('assignments',id)??fail(404,'作业不存在');
   const submission=(id:string)=>store.get<Submission>('submissions',id)??fail(404,'学生提交不存在');
   const busy=(s:Submission)=>{if(['queued','processing'].includes(s.status)) fail(409,'正在排队或处理中，请等待后再修改');};
-  function save(s:Submission,action:string) {const next={...s,revision:s.revision+1,updatedAt:now()};store.transaction(()=>{store.history(next,action);store.put('submissions',next);});return next;}
+  function save(s:Submission,action:string,regradeNote?:string) {const next={...s,revision:s.revision+1,updatedAt:now()};store.transaction(()=>{store.history(next,action,regradeNote);store.put('submissions',next);});return next;}
   const ai=new AiService(store,save,aiDependencies);
   app.use('/api',aiRoutes(ai));
   // Preserve deliberate identity edits, including edits that happen to equal an old inferred name.
@@ -73,26 +75,34 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
   app.get('/api/state',(_req,res)=>res.json({...store.state(),mockEnabled}));
   app.get('/api/health',(_req,res)=>{const attempts=store.all('ai_calls').length;res.json({ok:true,version:APP_VERSION,provider:'mock',paidCalls:attempts?null:0,cloudAttempts:attempts,concurrency:1});});
   app.post('/api/courses',(req,res)=>{
-    const {name}=z.object({name:z.string().trim().min(1).max(200)}).parse(req.body);
-    const c:Course={id:randomUUID(),name,createdAt:now()};store.put('courses',c);res.status(201).json(c);
+    const b=courseBody.parse(req.body);
+    const c:Course={id:randomUUID(),...b,createdAt:now()};store.put('courses',c);res.status(201).json(c);
   });
-  app.patch('/api/courses/:id',(req,res)=>{const c=store.get<Course>('courses',req.params.id)??fail(404,'课程不存在');const {name}=z.object({name:z.string().trim().min(1).max(200)}).parse(req.body);store.put('courses',{...c,name});res.json({ok:true});});
+  app.patch('/api/courses/:id',(req,res)=>{
+    const c=store.get<Course>('courses',req.params.id)??fail(404,'课程不存在');
+    const b=courseBody.parse(req.body);
+    if(b.aiGradingInstructions!==undefined&&b.aiGradingInstructions!==(c.aiGradingInstructions??'')){
+      const assignments=new Set(store.all<Assignment>('assignments').filter(a=>a.courseId===c.id).map(a=>a.id));
+      if(store.all<Submission>('submissions').some(s=>assignments.has(s.assignmentId)&&['queued','processing'].includes(s.status)))fail(409,'请等本课程当前的批改任务结束后再修改 AI 批改说明。');
+    }
+    store.put('courses',{...c,...b});res.json({ok:true});
+  });
   app.delete('/api/courses/:id',async(req,res)=>{
     const id=req.params.id;const ids=store.all<Assignment>('assignments').filter(a=>a.courseId===id).map(a=>a.id);
     const files=store.all<StoredFile>('files').filter(f=>ids.includes(f.assignmentId));
     if(store.all<Submission>('submissions').some(s=>ids.includes(s.assignmentId)&&['queued','processing'].includes(s.status)))fail(409,'课程中有正在处理的任务');
     store.delete('courses',id);await removeFiles(files);res.json({ok:true});
   });
-  const assignmentBody=z.object({courseId:z.string(),title:z.string().trim().min(1).max(200),description:z.string().max(20000),scope:z.string().max(2000),config:configSchema,copyFrom:z.string().optional()});
+  const assignmentBody=z.object({courseId:z.string(),title:z.string().trim().min(1).max(200),description:z.string().max(20000),aiGradingInstructions:gradingInstructions,scope:z.string().max(2000),config:configSchema,copyFrom:z.string().optional()});
   app.post('/api/assignments',(req,res)=>{
     const b=assignmentBody.parse(req.body);if(!store.get('courses',b.courseId))fail(404,'课程不存在');
     const from=b.copyFrom?assignment(b.copyFrom):null;
     if(from && from.courseId!==b.courseId)fail(400,'只能复制同一课程的配置');
-    const a:Assignment={id:randomUUID(),courseId:b.courseId,title:b.title,description:b.description,scope:from?.scope??b.scope,archived:false,version:1,config:from?{...from.config,confirmed:false}:b.config,createdAt:now()};
+    const a:Assignment={id:randomUUID(),courseId:b.courseId,title:b.title,description:b.description,aiGradingInstructions:b.aiGradingInstructions,scope:from?.scope??b.scope,archived:false,version:1,config:from?{...from.config,confirmed:false}:b.config,createdAt:now()};
     store.transaction(()=>{store.put('assignments',a);store.put('versions',{id:`${a.id}:1`,assignmentId:a.id,version:1,config:a.config,at:now()});});res.status(201).json(a);
   });
   app.put('/api/assignments/:id',(req,res)=>{
-    const a=assignment(req.params.id);const b=z.object({title:z.string().trim().min(1).max(200),description:z.string().max(20000),scope:z.string().max(2000),config:configSchema,version:z.number().int(),regradeUnconfirmed:z.boolean().default(false)}).parse(req.body);
+    const a=assignment(req.params.id);const b=assignmentBody.omit({courseId:true,copyFrom:true}).extend({version:z.number().int(),regradeUnconfirmed:z.boolean().default(false)}).parse(req.body);
     if(b.version!==a.version)fail(409,'规则已被其他页面修改，请刷新后重新编辑');
     if(b.regradeUnconfirmed&&!mockEnabled)fail(403,'模拟批改仅供开发测试，请使用人工评分或已授权的 AI 批改。');
     for(const q of b.config.questions)for(const source of [...(q.referenceSources??[]),...(q.children??[]).flatMap(c=>c.referenceSources??[])]){

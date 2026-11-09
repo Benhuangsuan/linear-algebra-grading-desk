@@ -1,0 +1,93 @@
+import {chromium,expect} from '@playwright/test';
+import express from 'express';
+import {existsSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {uxHarness} from '../tests/grading-ux-fixtures.js';
+import {APP_VERSION} from '../shared/version.js';
+
+const h=await uxHarness();
+const executablePath=process.env.BROWSER_PATH??['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+try {
+  await h.upload('student','SyntheticBeta.pdf');
+  h.runtime.app.use(express.static(resolve('dist')));
+  const browser=await chromium.launch({executablePath,headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:900}});
+    const errors:string[]=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('https://**',route=>route.abort());
+    const courseUrl=h.base+'/?course='+h.assignment.courseId;
+    const assignmentUrl=courseUrl+'&assignment='+h.assignment.id;
+    const modal=page.getByRole('dialog');
+    const start=modal.getByRole('button',{name:'开始 AI 批改',exact:true});
+    const risk=modal.getByLabel(/我已了解，跳过快速检查/);
+    const courseNote='接受等价证明';
+    const assignmentNote='本次核对非零条件';
+    const regradeNote='本次请复核第二题的逻辑';
+    const courseSettings=async()=>{
+      await page.getByRole('button',{name:'课程操作',exact:true}).click();
+      await page.getByRole('button',{name:'课程设置',exact:true}).click();
+    };
+    const authorize=async()=>{
+      await modal.getByLabel('已核对本次计分题目与扣分规则').check();
+      await modal.getByLabel('学生与参考 PDF 页面已去除姓名、学号等身份信息').check();
+      await modal.getByLabel('同意将本次页面图像、参考材料及规则发送给所选服务，可能产生费用').check();
+    };
+    await page.goto(courseUrl);
+    await expect(page).toHaveTitle('线代作业批改平台 '+APP_VERSION);
+    await courseSettings();
+    await modal.getByLabel('AI 批改说明（本课程通用）').fill(courseNote);
+    await modal.getByRole('button',{name:'保存课程'}).click();
+    await expect(modal).toHaveCount(0);
+    await page.reload();await courseSettings();
+    await expect(modal.getByLabel('AI 批改说明（本课程通用）')).toHaveValue(courseNote);
+    await page.goto(assignmentUrl+'&tab=settings');
+    await page.getByLabel('本次作业补充说明').fill(assignmentNote);
+    await page.getByRole('button',{name:/^保存设置/}).click();
+    await expect(page.getByText('已保存到本机。',{exact:true})).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('本次作业补充说明')).toHaveValue(assignmentNote);
+    await page.goto(assignmentUrl);
+    await page.getByRole('button',{name:'选择当前可批改项'}).click();
+    await page.getByRole('button',{name:'AI 批改已选（2）',exact:true}).click();
+    await expect(risk).not.toBeChecked();
+    await authorize();await expect(start).toBeDisabled();
+    await risk.check();await expect(start).toBeEnabled();
+    await risk.uncheck();await expect(start).toBeDisabled();
+    await risk.check();
+    await modal.getByRole('button',{name:'移出本次',exact:true}).last().click();
+    await expect(risk).not.toBeChecked();
+    await authorize();await expect(start).toBeDisabled();
+    await risk.check();await start.click();await h.wait();
+    expect(h.seen).toHaveLength(1);
+    expect(JSON.stringify(h.seen[0].messages)).toContain(courseNote);
+    expect(JSON.stringify(h.seen[0].messages)).toContain(assignmentNote);
+    await expect(risk).not.toBeChecked();
+    await modal.getByRole('button',{name:'关闭',exact:true}).last().click();
+    const openRegrade=async()=>{
+      await page.getByRole('button',{name:'更多操作 SyntheticAlpha',exact:true}).click();
+      await page.getByRole('button',{name:'重新 AI 批改…',exact:true}).click();
+    };
+    await openRegrade();
+    const note=modal.getByLabel('本次重改说明（选填）');
+    await note.fill(regradeNote);
+    await authorize();await risk.check();await start.click();await h.wait();
+    expect(h.seen).toHaveLength(2);
+    expect(JSON.stringify(h.seen[1].messages)).toContain(regradeNote);
+    await expect(note).toHaveValue('');
+    await modal.getByRole('button',{name:'关闭',exact:true}).last().click();
+    await openRegrade();
+    await expect(note).toHaveValue('');
+    await expect(risk).not.toBeChecked();
+    await page.setViewportSize({width:390,height:850});
+    expect(await page.locator('body').evaluate(body=>body.scrollWidth)).toBe(390);
+    await page.screenshot({path:join(h.dir,'regrade-mobile.png'),fullPage:true});
+    await modal.getByRole('button',{name:'关闭',exact:true}).last().click();
+    await page.getByRole('button',{name:'更多操作 SyntheticAlpha',exact:true}).click();
+    await page.getByRole('button',{name:'修订记录',exact:true}).click();
+    await modal.locator('summary').filter({hasText:'明确授权重新 AI 批改'}).click();
+    await expect(modal.getByText(regradeNote,{exact:true})).toBeVisible();
+    expect(errors).toEqual([]);
+    console.log('v2.14 说明保存、跳过授权、重新批改与历史浏览器验收通过');
+  } finally {await browser.close();}
+} finally {await h.close();}

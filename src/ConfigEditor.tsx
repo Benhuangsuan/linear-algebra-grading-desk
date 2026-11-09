@@ -4,6 +4,7 @@ import {ChevronDown,Plus,Pencil,Trash2,Save} from 'lucide-react';
 import {blankQuestion,configSchema,questionKey,type Assignment,type Config,type Question,type StoredFile} from '../shared/domain';
 import {courseQuestion} from '../shared/course';
 import {childrenOf,withChildren,reconcileQuestions,splitUnits} from '../shared/questions';
+import {GRADING_GUIDANCE_LIMIT} from '../shared/domain';
 import {api} from './api';
 import {FilesPanel} from './FilesPanel';
 import {Modal,Notice,useBeforeUnload} from './components';
@@ -33,7 +34,7 @@ export function ConfigEditor({assignment,files,onSaved,onDirty}:{assignment:Assi
     if(!draft.title.trim()){setError('请填写作业名称。');return;}setBusy(true);setError('');
     try{if(prepared.text!==(draft.config.sourceText??'')){await generate();return;}
       const config={...draft.config,confirmed:draft.config.questions.length>0};configSchema.parse(config);
-      await api(`/assignments/${assignment.id}`,'PUT',{title:draft.title,description:draft.description,scope:draft.scope,config,version:assignment.version,regradeUnconfirmed:false});setDirty(false);onDirty(false);await onSaved();setMessage('已保存到本机。');
+      await api(`/assignments/${assignment.id}`,'PUT',{title:draft.title,description:draft.description,aiGradingInstructions:draft.aiGradingInstructions??'',scope:draft.scope,config,version:assignment.version,regradeUnconfirmed:false});setDirty(false);onDirty(false);await onSaved();setMessage('已保存到本机。');
     }catch(e){setError(e instanceof ZodError?[...new Set(e.issues.map(i=>/[\u4e00-\u9fff]/.test(i.message)?i.message:'请检查题目与分值配置。'))].join('；'):e instanceof Error?e.message:'保存失败');}finally{setBusy(false);}
   }
   return <div className="setup-page">
@@ -42,6 +43,7 @@ export function ConfigEditor({assignment,files,onSaved,onDirty}:{assignment:Assi
       {(dirty||busy||helperBusy)&&<p id="settings-save-help" className={'settings-save-state'+(dirty?' unsaved':'')} role="status">{busy||helperBusy?'正在整理或保存，请等待完成后再保存设置。':dirty?'存在尚未保存的更改，请点击“保存设置”。':'当前题目和规则已保存到本机。'}</p>}
       <div className="form-grid"><label>作业名称<input disabled={busy||helperBusy} value={draft.title} maxLength={200} onChange={e=>change({...draft,title:e.target.value})}/></label><label>作业范围<input disabled={busy||helperBusy} maxLength={2000} placeholder="可自由填写，例如1.1-1.3，或补充章1-4" value={draft.scope} onChange={e=>change({...draft,scope:e.target.value,config:{...draft.config,confirmed:false}})}/></label></div>
       <p className="subtle">作业范围用于说明本次作业内容，可以自由填写；题目小节以参考材料和人工校对为准。</p>
+      <label>本次作业补充说明<textarea rows={3} maxLength={GRADING_GUIDANCE_LIMIT} disabled={busy||helperBusy} value={draft.aiGradingInstructions??''} onChange={e=>change({...draft,aiGradingInstructions:e.target.value})}/></label>
       <details className="quiet-details"><summary>补充说明</summary><textarea aria-label="作业说明" rows={3} value={draft.description} onChange={e=>change({...draft,description:e.target.value})}/></details>
     </div>
     <FilesPanel assignmentId={assignment.id} files={files} onRefresh={onSaved} onUploaded={async()=>{await onSaved();setMessage('文件已上传，尚未整理。请选择文件和识别方式；免费方式也需要点击整理。');}} disabled={assignment.archived||busy||helperBusy}/>

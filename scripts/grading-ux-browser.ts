@@ -1,3 +1,4 @@
+import {APP_VERSION} from '../shared/version.js';
 import {chromium,expect} from '@playwright/test';
 import express from 'express';
 import {existsSync,writeFileSync} from 'node:fs';
@@ -13,7 +14,7 @@ const browser=await chromium.launch({executablePath,headless:true}),page=await b
 page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/ai/check'))checks++;});await page.route('https://**',r=>r.abort());page.on('dialog',d=>d.accept());
 const modal=page.getByRole('dialog'),rows=page.getByTestId('submission-row');
 try{
-  await page.goto(h.base+'/?course='+h.assignment.courseId+'&assignment='+h.assignment.id);await expect(page).toHaveTitle(/2\.13\.0/);await expect(rows).toHaveCount(2);
+  await page.goto(h.base+'/?course='+h.assignment.courseId+'&assignment='+h.assignment.id);await expect(page).toHaveTitle('线代作业批改平台 '+APP_VERSION);await expect(rows).toHaveCount(2);
   await page.getByRole('button',{name:'选择当前可批改项',exact:true}).click();await page.getByRole('button',{name:'AI 批改已选（2）',exact:true}).click();await expect(modal.getByRole('button',{name:'预估费用',exact:true})).toHaveCount(0);
   const t=performance.now();await modal.getByRole('button',{name:'快速检查',exact:true}).click();await expect(modal).toContainText('已检查 2/2 份，可批改 1 份');const allMs=performance.now()-t;expect(h.seen).toHaveLength(0);
   await page.screenshot({path:join(h.dir,'partial-check-desktop.png'),fullPage:true});await page.getByRole('button',{name:'移出无法批改的文件（1）',exact:true}).click();await expect(modal).toContainText('本次已选 1 份');

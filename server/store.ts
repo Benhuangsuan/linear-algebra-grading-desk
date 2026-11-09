@@ -50,7 +50,7 @@ export class Store {
     const ids=new Set(table==='submissions'?[id]:this.all<Submission>('submissions').filter(s=>table==='files'?s.fileId===id:table==='assignments'?s.assignmentId===id:table==='courses'?this.get<Assignment>('assignments',s.assignmentId)?.courseId===id:false).map(s=>s.id));
     for(const chat of this.all<{id:string;submissionId:string}>('explanations'))if(ids.has(chat.submissionId))this.db.prepare('DELETE FROM explanations WHERE id=?').run(chat.id); this.db.prepare(`DELETE FROM ${table} WHERE id=?`).run(id); }
   transaction<T>(fn:()=>T):T {if(this.transactionDepth)return fn();this.db.exec('BEGIN IMMEDIATE');this.transactionDepth++;try {const result=fn();this.db.exec('COMMIT');return result;}catch(e){this.db.exec('ROLLBACK');throw e;}finally{this.transactionDepth--;}}
-  history(s:Submission,action:string) {this.put('history',{id:randomUUID(),submissionId:s.id,action,at:new Date().toISOString(),snapshot:s});}
+  history(s:Submission,action:string,regradeNote?:string) {this.put('history',{id:randomUUID(),submissionId:s.id,action,at:new Date().toISOString(),snapshot:s,regradeNote});}
   state():State {return {courses:this.all('courses'),assignments:this.all('assignments'),files:this.all('files'),submissions:this.all('submissions'),provider:'mock'};}
   close(){this.db.close();}
 }
