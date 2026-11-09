@@ -24,6 +24,13 @@ function Assert-PlainPath([string]$path) {
     }
 }
 
+function Get-Sha256([string]$path) {
+    $reader = [IO.File]::OpenRead($path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($sha.ComputeHash($reader)).Replace('-', '') }
+    finally { $sha.Dispose(); $reader.Dispose() }
+}
+
 function Get-DataManifest([string]$root, [switch]$WithoutDatabase) {
     $folders = [Collections.Generic.Stack[string]]::new()
     $folders.Push($root)
@@ -36,10 +43,7 @@ function Get-DataManifest([string]$root, [switch]$WithoutDatabase) {
                 # Store creates an empty uploads folder when the old data has none.
                 if (!$WithoutDatabase) { "D $relative" }
             } elseif (!$WithoutDatabase -or $relative -notin $databaseFiles) {
-                $reader = [IO.File]::OpenRead($item.FullName)
-                $sha = [Security.Cryptography.SHA256]::Create()
-                try { "F $relative $($item.Length) $([BitConverter]::ToString($sha.ComputeHash($reader)))" }
-                finally { $sha.Dispose(); $reader.Dispose() }
+                "F $relative $($item.Length) $(Get-Sha256 $item.FullName)"
             }
         }
     }
@@ -194,7 +198,7 @@ try {
         if (!$ZipSha256) { $ZipSha256 = (Read-Host '请输入验收记录中的 ZIP SHA-256').Trim() }
         $zip = (Get-Item -LiteralPath $ZipPath -Force).FullName
         Assert-PlainPath $zip
-        if ($ZipSha256 -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $ZipSha256) {
+        if ($ZipSha256 -notmatch '^[a-f0-9]{64}$' -or (Get-Sha256 $zip) -ne $ZipSha256) {
             throw 'ZIP 校验失败。请核对源码文件和 SHA-256。'
         }
     }
@@ -240,7 +244,7 @@ try {
         } else {
             $zipCopy = Join-Path $install 'source.zip'
             Copy-Item -LiteralPath $zip -Destination $zipCopy
-            if ((Get-FileHash -LiteralPath $zipCopy -Algorithm SHA256).Hash -ne $ZipSha256) { throw 'ZIP 复制后的校验失败。' }
+            if ((Get-Sha256 $zipCopy) -ne $ZipSha256) { throw 'ZIP 复制后的校验失败。' }
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [IO.Compression.ZipFile]::ExtractToDirectory($zipCopy, $install)
             Rename-Item -LiteralPath (Join-Path $install 'linear-algebra-grading-desk-2.14.0') -NewName 'app'
