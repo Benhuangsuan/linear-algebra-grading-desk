@@ -5,9 +5,49 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {uxHarness,shortPdf} from './grading-ux-fixtures.js';
 import type {AiCall,CheckResult} from '../shared/ai.js';
-import {questionKey,summarize,type StoredFile} from '../shared/domain.js';
+import {questionKey,summarize,type History,type StoredFile,type Submission} from '../shared/domain.js';
 import {gradesCsv} from '../server/grades-export.js';
 import {SYSTEM} from '../server/ai/prompt.js';
+
+test('带待核对提示确认只使用当前已保存分值，并继续阻止分值未定的成绩',async()=>{
+  const h=await uxHarness();
+  try{
+    await h.queue(await h.check());await h.wait();
+    const before=h.submissions()[0],path='/submissions/'+before.id;
+    const rows=before.review!.map((row,index)=>index===1?{
+      ...row,needsReview:true,reviewReason:'放大未完成：本地合成提示',teacherNote:'保留的助教备注',
+    }:row);
+    const save=(revision:number,review:typeof rows)=>h.request<Submission>(path+'/review',{
+      revision,rows:review,manualReport:'保留的人工报告',reportBase:'合成快照',confirm:false,
+    },200,'PUT');
+    const accept=(revision:number,status=200)=>h.request<Submission>(path+'/review',{
+      revision,confirm:true,acceptPendingReview:true,
+    },status,'PUT');
+    let draft=await save(before.revision,rows);
+    await h.request(path+'/review',{revision:draft.revision,rows,manualReport:'',reportBase:'',confirm:true,acceptPendingReview:true},400,'PUT');
+    await accept(before.revision,409);
+    const uncertain=rows.map((row,index)=>index===1?{...row,recognition:'uncertain' as const,verdict:'uncertain' as const,deduction:null}:row);
+    draft=await save(draft.revision,uncertain);
+    const history=await h.request<History[]>(path+'/history');
+    await accept(draft.revision,400);
+    assert.deepEqual(h.submissions()[0],draft);
+    assert.deepEqual(await h.request(path+'/history'),history);
+    draft=await save(draft.revision,rows);
+    const confirmed=await accept(draft.revision);
+    assert.equal(confirmed.status,'confirmed');
+    assert.deepEqual(confirmed.grade,before.grade);
+    assert.deepEqual(confirmed.review!.map(r=>r.deduction),rows.map(r=>r.deduction));
+    assert.equal(confirmed.review![1].teacherNote,'保留的助教备注');
+    assert.ok(confirmed.review!.every(r=>r.reviewed&&!r.needsReview));
+    assert.equal(confirmed.manualReport,'保留的人工报告');
+    assert.equal(confirmed.reportBase,'合成快照');
+    await accept(draft.revision,409);
+    const finalHistory=await h.request<History[]>(path+'/history');
+    assert.equal(finalHistory[0].action,'带待核对提示确认最终成绩');
+    assert.equal(finalHistory[1].snapshot.review![1].reviewReason,'放大未完成：本地合成提示');
+    await h.restart();assert.deepEqual(h.submissions()[0],confirmed);
+  }finally{await h.close();}
+});
 
 test('2.13 全选择集立即返回，逐文件隔离损坏/超限/缺页/缺文件，剔除后复用检查直接收费',async()=>{
   const h=await uxHarness();try{

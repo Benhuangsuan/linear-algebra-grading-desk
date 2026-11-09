@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { Store } from './store.js';
 import { inspectFile, normalizeFilename, inferIdentity } from './files.js';
 import { MockProvider, manualGrade } from './provider.js';
-import { configSchema, judgmentSchema, validateRows, configurationWarnings, GRADING_GUIDANCE_LIMIT, type Assignment, type Course, type Submission, type StoredFile, type History } from '../shared/domain.js';
+import { configSchema, judgmentSchema, validateRows, rowsForConfirmation, configurationWarnings, GRADING_GUIDANCE_LIMIT, type Assignment, type Course, type Submission, type StoredFile, type History } from '../shared/domain.js';
 import {courseConfig,parseCourseMaterials} from '../shared/course.js';
 import { inferredNameCorrection } from './identity.js';
 import { gradesCsv } from './grades-export.js';
@@ -200,17 +200,25 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
   });
   app.put('/api/submissions/:id/review',(req,res)=>{
     const s=submission(req.params.id);busy(s);if(s.status==='confirmed')fail(409,'成绩已确认，请先重开审核');
-    const b=z.object({revision:z.number().int(),rows:z.array(judgmentSchema).max(300),manualReport:z.string().max(50000),reportBase:z.string().max(50000),confirm:z.boolean()}).parse(req.body);
+    const b=z.union([
+      z.object({revision:z.number().int(),confirm:z.literal(true),acceptPendingReview:z.literal(true)}).strict(),
+      z.object({revision:z.number().int(),rows:z.array(judgmentSchema).max(300),manualReport:z.string().max(50000),reportBase:z.string().max(50000),confirm:z.boolean(),acceptPendingReview:z.literal(false).optional()}),
+    ]).parse(req.body);
     if(b.revision!==s.revision)fail(409,'记录已更新，请刷新后重新编辑，避免覆盖其他页面的修改');
     const grade=s.grade??fail(400,'请先进入人工评分或 Mock 演示');const f=store.get<StoredFile>('files',s.fileId)??fail(404,'PDF 不存在');
-    const errors=validateRows(grade.config,b.rows,f.pages??1,b.confirm);
+    const savedRows=s.review??grade.rows;
+    if(b.acceptPendingReview&&!savedRows.some(row=>row.needsReview))fail(409,'待核对项目已变化，请刷新后确认成绩');
+    const rows=b.acceptPendingReview?rowsForConfirmation(savedRows):b.rows;
+    const errors=validateRows(grade.config,rows,f.pages??1,b.confirm);
     if(b.confirm) {
       if(!grade.config.confirmed) errors.push('请先确认规则');
       if(grade.config.mode==='points'&&grade.config.questions.some(q=>q.maxPoints===null))errors.push('逐题赋分模式须补齐各题满分');
       if(grade.config.questions.some(q=>q.required&&q.missingPenalty===null))errors.push('必做题须显式配置漏做扣分（可为 0）');
     }
     if(errors.length)fail(400,errors.join('；'));
-    res.json(save({...s,review:b.rows,manualReport:b.manualReport,reportBase:b.reportBase,status:b.confirm?'confirmed':'review'},b.confirm?'人工确认最终成绩':'保存人工审核草稿'));
+    const action=b.acceptPendingReview?'带待核对提示确认最终成绩':b.confirm?'人工确认最终成绩':'保存人工审核草稿';
+    const report=b.acceptPendingReview?{manualReport:s.manualReport,reportBase:s.reportBase}:{manualReport:b.manualReport,reportBase:b.reportBase};
+    res.json(save({...s,...report,review:rows,status:b.confirm?'confirmed':'review'},action));
   });
   app.post('/api/submissions/:id/reopen',(req,res)=>{const s=submission(req.params.id);if(s.status!=='confirmed')fail(400,'当前记录不是已确认状态');res.json(save({...s,status:'review'},'明确重新打开审核'));});
   app.get('/api/submissions/:id/history',(req,res)=>{submission(req.params.id);res.json(store.all<{submissionId:string}>('history').filter(h=>h.submissionId===req.params.id).reverse());});

@@ -29,7 +29,12 @@ runtime.app.use(express.static(resolve('dist')));runtime.app.get('/{*path}',(_r,
 const server=runtime.app.listen(3110,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:3110';
 const executable=process.env.BROWSER_PATH??['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
 const browser=await chromium.launch({executablePath:executable,headless:true});const page=await browser.newPage({viewport:{width:1450,height:1000}});
-const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>void d.accept());
+const errors:string[]=[];let pendingMessage='';
+page.on('pageerror',e=>errors.push(e.message));
+page.on('dialog',d=>{
+  if(d.message().includes('个评分项待核对')){pendingMessage=d.message();void d.dismiss();}
+  else void d.accept();
+});
 await page.route('https://**',route=>route.abort());
 const request=async<T>(path:string,body?:unknown):Promise<T>=>{const r=body?await page.request.post(url+'/api'+path,{data:body}):await page.request.get(url+'/api'+path);if(!r.ok())throw new Error(await r.text());return await r.json() as T;};
 try{
@@ -54,7 +59,8 @@ try{
   await page.getByRole('button',{name:'开始 AI 批改',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('已安排所选学生的批改');
   await page.getByRole('button',{name:'关闭',exact:true}).last().click();await expect(row.locator('.submission-score strong')).toHaveText('9.7');
   await expect(row).toContainText('DeepSeek');await row.getByRole('button',{name:/扣分点/}).click();await expect(row.locator('.deduction-item')).toHaveCount(2);
-  await row.getByRole('button',{name:'确认成绩',exact:true}).click();await expect(page.getByText('仍有题目需要核对',{exact:false})).toBeVisible();
+  await row.getByRole('button',{name:'确认成绩',exact:true}).click();
+  expect(pendingMessage).toContain('有题目未找到作答');await expect(row).not.toHaveClass(/confirmed/);
   const missing=row.locator('.deduction-item').filter({hasText:'1.1 / 34 / b'});await missing.getByRole('button',{name:'修改',exact:true}).click();await page.getByLabel('评分判定').selectOption('correct');await page.getByRole('button',{name:'保存评分',exact:true}).click();
   await expect(row.locator('.submission-score strong')).toHaveText('9.9');
   await row.getByRole('button',{name:'确认成绩',exact:true}).click();await expect(row).toHaveClass(/confirmed/);

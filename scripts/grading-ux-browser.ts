@@ -11,7 +11,15 @@ const h=await uxHarness();await h.upload('student','SyntheticBroken.pdf');const 
 h.runtime.app.use(express.static(resolve('dist')));h.runtime.app.get('/{*path}',(_r,res)=>res.sendFile(resolve('dist/index.html')));
 const executablePath=process.env.BROWSER_PATH??['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const browser=await chromium.launch({executablePath,headless:true}),page=await browser.newPage({viewport:{width:1450,height:1000}}),errors:string[]=[];let checks=0;
-page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/ai/check'))checks++;});await page.route('https://**',r=>r.abort());page.on('dialog',d=>d.accept());
+let dismissPending=false,pendingMessage='';
+page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/ai/check'))checks++;});await page.route('https://**',r=>r.abort());
+page.on('dialog',d=>{
+  if(d.message().includes('个评分项待核对')){
+    pendingMessage=d.message();
+    if(dismissPending){void d.dismiss();return;}
+  }
+  void d.accept();
+});
 const modal=page.getByRole('dialog'),rows=page.getByTestId('submission-row');
 try{
   await page.goto(h.base+'/?course='+h.assignment.courseId+'&assignment='+h.assignment.id);await expect(page).toHaveTitle('线代作业批改平台 '+APP_VERSION);await expect(rows).toHaveCount(2);
@@ -29,5 +37,21 @@ try{
   await page.reload();await rows.first().getByRole('button',{name:'扣分点 2',exact:true}).click();await expect(rows.first()).toContainText('这一问过程清楚');await page.screenshot({path:join(h.dir,'note-desktop.png'),fullPage:true});
   await rows.first().getByRole('button',{name:'修改',exact:true}).nth(1).click();await modal.getByLabel('助教备注（不扣分）').fill('');await modal.getByRole('button',{name:'保存评分',exact:true}).click();await expect(rows.first().getByRole('button',{name:'扣分点 1',exact:true})).toBeVisible();await expect(rows.first()).not.toContainText('这一问过程清楚');expect(gradesCsv(h.submissions())).toBe(csv);
   await page.setViewportSize({width:390,height:1000});expect(await page.locator('body').evaluate(el=>el.scrollWidth)).toBe(390);await page.screenshot({path:join(h.dir,'results-mobile.png'),fullPage:true});expect(errors).toEqual([]);
-  writeFileSync(join(h.dir,'ux-browser-evidence.json'),JSON.stringify({passed:true,allCheckMs:allMs,checkRequests:checks,modelRequests:h.seen.length,freeExplanationRequests:0,gradeUnchangedByExplanation:true,csvUnchangedByNote:true,brokenNeverQueued:true,errors},null,2));console.log('v2.13 browser passed: '+h.dir);
+  const draft=h.submissions()[0];
+  const saved=await h.request('/submissions/'+draft.id+'/review',{
+    revision:draft.revision,manualReport:draft.manualReport,reportBase:draft.reportBase,confirm:false,
+    rows:draft.review!.map((r,i)=>i===1?{...r,needsReview:true,reviewReason:'放大未完成：合成请求体积限制'}:r),
+  },200,'PUT');
+  await page.reload();dismissPending=true;
+  const confirm=rows.first().getByRole('button',{name:'确认成绩',exact:true});
+  await confirm.click();
+  expect(pendingMessage).toContain('部分作答细节未能看清');
+  expect(pendingMessage).toContain('还有 1 个评分项待核对');
+  expect(pendingMessage).not.toContain('放大未完成');
+  expect(h.submissions()[0]).toEqual(saved);
+  dismissPending=false;await confirm.click();
+  await expect(rows.first()).toHaveClass(/confirmed/);
+  expect(h.submissions()[0].review!.map(r=>r.deduction)).toEqual(saved.review.map((r:{deduction:number|null})=>r.deduction));
+  await page.reload();await expect(rows.first()).toHaveClass(/confirmed/);expect(h.seen).toHaveLength(2);
+  writeFileSync(join(h.dir,'ux-browser-evidence.json'),JSON.stringify({passed:true,allCheckMs:allMs,checkRequests:checks,modelRequests:h.seen.length,freeExplanationRequests:0,gradeUnchangedByExplanation:true,csvUnchangedByNote:true,brokenNeverQueued:true,pendingConfirmationPassed:true,errors},null,2));console.log('grading UX browser passed: '+h.dir);
 }finally{await browser.close();await h.close();}

@@ -143,6 +143,12 @@ export function validateRows(config: Config, rows: Judgment[], pages: number, co
   if (keys.size!==config.questions.length) errors.push('批改结果缺少配置中的题目');
   return errors;
 }
+export function rowsForConfirmation(rows: Judgment[]): Judgment[] {
+  return rows.map(row=>({
+    ...row,reviewed:true,needsReview:false,
+    ...(row.needsReview?{reviewReason:undefined}:{}),
+  }));
+}
 export function summarize(config: Config, rows: Judgment[]) {
   const unresolved=rows.filter(r=>r.deduction===null || r.recognition==='uncertain').length;
   const deduction=deductionRows(config,rows).reduce((sum,r)=>sum+(r.deduction??0),0);

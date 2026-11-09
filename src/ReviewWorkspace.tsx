@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, ChevronDown, Pencil, Check, Play, ExternalLink, Plus, Download } from 'lucide-react';
-import { type Assignment, type Submission, type StoredFile, type Judgment, type History, summarize, reportFor, questionKey, validateRows, deductionRows } from '../shared/domain';
+import { type Assignment, type Submission, type StoredFile, type Judgment, type History, summarize, reportFor, questionKey, validateRows, rowsForConfirmation, deductionRows } from '../shared/domain';
 import { suggestedDeduction } from '../shared/course';
 import { api, contentUrl } from './api';
 import { Modal, Notice, ActionMenu, useBeforeUnload, formatDate, statusNames } from './components';
@@ -12,6 +12,14 @@ import {splitUnits} from '../shared/questions';
 import {localGradingConfig} from '../shared/units';
 
 type Props={assignment:Assignment;courseGuidance:string;submissions:Submission[];files:StoredFile[];onRefresh:()=>Promise<void>;onDirty:(v:boolean)=>void;onSetup:()=>void;mockEnabled:boolean};
+function pendingReviewMessage(rows:Judgment[]){
+  const reasons=new Set(rows.map(row=>{
+    if(row.recognition==='missing'||row.recognition==='not_found')return '有题目未找到作答';
+    if(/放大未完成|放大次数上限/.test(row.reviewReason??''))return '部分作答细节未能看清';
+    return '部分判定需要对照原稿';
+  }));
+  return `${[...reasons].join('，')}。还有 ${rows.length} 个评分项待核对。\n\n`;
+}
 export function ReviewWorkspace({assignment,courseGuidance,submissions,files,onRefresh,onDirty,onSetup,mockEnabled}:Props) {
   const [search,setSearch]=useState('');const [filter,setFilter]=useState('all');const [expanded,setExpanded]=useState<Set<string>>(new Set());
   const [selected,setSelected]=useState<Set<string>>(new Set());
@@ -44,13 +52,19 @@ export function ReviewWorkspace({assignment,courseGuidance,submissions,files,onR
   }
   async function confirm(s:Submission) {
     if(!s.grade)return;const grade=s.grade;
-    const rows=(s.review??s.grade.rows).map(r=>({...r,reviewed:true,needsReview:grade.config.policy==='linear-algebra-2'?r.needsReview:false}));
-    const errors=validateRows(s.grade.config,rows,fileFor(s)?.pages??1,true);
+    const saved=s.review??grade.rows;
+    const pending=saved.filter(r=>r.needsReview);
+    const rows=rowsForConfirmation(saved);
+    const errors=validateRows(grade.config,rows,fileFor(s)?.pages??1,true);
     if(errors.length){setError('仍有题目需要核对，请展开扣分点或选择「修改评分」。');setExpanded(old=>new Set([...old,s.id]));return;}
-    const score=summarize(s.grade.config,rows).score;
-    if(!window.confirm(`确认 ${s.studentName} 的成绩为 ${score} 分？${s.grade.provider==='mock'?'\n当前是模拟评分，请确认你已核对结果。':''}`))return;
-    setBusy(s.id);setError('');
-    try{await api(`/submissions/${s.id}/review`,'PUT',{revision:s.revision,rows,manualReport:s.manualReport,reportBase:s.reportBase,confirm:true});await onRefresh();}
+    const score=summarize(grade.config,rows).score;
+    setError('');
+    const warning=pending.length?pendingReviewMessage(pending):'';
+    if(!window.confirm(`${warning}确认 ${s.studentName} 的成绩为 ${score} 分？${grade.provider==='mock'?'\n当前是模拟评分，请确认你已核对结果。':''}`))return;
+    setBusy(s.id);
+    const body=pending.length?{revision:s.revision,confirm:true,acceptPendingReview:true}:
+      {revision:s.revision,rows,manualReport:s.manualReport,reportBase:s.reportBase,confirm:true};
+    try{await api(`/submissions/${s.id}/review`,'PUT',body);await onRefresh();}
     catch(e){setError(e instanceof Error?e.message:'确认失败');}finally{setBusy('');}
   }
   async function remove(s:Submission){if(!window.confirm(`删除 ${s.studentName} 的作业和评分记录？`))return;try{await api(`/files/${s.fileId}`,'DELETE');await onRefresh();}catch(e){setError(e instanceof Error?e.message:'删除失败');}}
