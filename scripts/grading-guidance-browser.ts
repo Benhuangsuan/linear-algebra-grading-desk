@@ -42,6 +42,7 @@ try {
     await page.reload();await courseSettings();
     await expect(modal.getByLabel('AI 批改说明（本课程通用）')).toHaveValue(courseNote);
     await page.goto(assignmentUrl+'&tab=settings');
+    await expect(page.getByText('（AI批改前会阅读该说明）',{exact:true})).toBeVisible();
     await page.getByLabel('本次作业补充说明').fill(assignmentNote);
     await page.getByRole('button',{name:/^保存设置/}).click();
     await expect(page.getByText('已保存到本机。',{exact:true})).toBeVisible();
