@@ -208,8 +208,8 @@ try {
         Assert-PlainPath $sourceRoot
         $sourcePackage = Get-Content -LiteralPath (Join-Path $sourceRoot 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($sourcePackage.name -ne 'linear-algebra-grading-desk' -or $sourcePackage.version -ne '2.14.4') { throw '请选择完整的 v2.14.4 源码。' }
-        $sourceFiles = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/source-files.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
-        if (!$sourceFiles.Count) { throw '源码文件清单为空，请重新下载完整源码。' }
+        $sourceFiles = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/source-files.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($sourceFiles -isnot [array] -or !$sourceFiles.Count) { throw '源码文件清单为空或格式不正确，请重新下载完整源码。' }
         foreach ($relative in $sourceFiles) {
             if ($relative -notmatch '^(?:(?:server|shared|src|public|scripts|tests|docs)/[^:]+|(?:\.env\.example|\.gitignore|\.gitattributes|CONTRIBUTING\.md|LICENSE|README\.md|index\.html|package(?:-lock)?\.json|tsconfig(?:\.server)?\.json|vite\.config\.ts|[^/\\]+\.cmd))$' -or
                 $relative -match '(^|[/\\])\.\.([/\\]|$)' -or $relative -match '\\') { throw '源码清单含有不安全的路径，升级已停止。' }
