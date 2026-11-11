@@ -41,3 +41,8 @@ exports/
 *.rar
 *.tar
 *.gz
+
+# Private deployment selection and upgrade state
+deployment-active*.json
+upgrade-ready.json
+.upgrade-id

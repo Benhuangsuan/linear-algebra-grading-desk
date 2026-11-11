@@ -6,7 +6,8 @@ param(
     [Parameter(ParameterSetName = 'Upgrade')][string]$Commit,
     [Parameter(ParameterSetName = 'Upgrade')][string]$ZipPath,
     [Parameter(ParameterSetName = 'Upgrade')][string]$ZipSha256,
-    [Parameter(ParameterSetName = 'Upgrade')][ValidateSet('Git', 'ZIP')][string]$Source,
+    [Parameter(ParameterSetName = 'Upgrade')][ValidateSet('Git', 'ZIP', 'Folder')][string]$Source,
+    [Parameter(ParameterSetName = 'Upgrade')][string]$SourceDirectory,
     [Parameter(ParameterSetName = 'Upgrade')][ValidateRange(1, 65535)][int]$Port = 3000,
     [Parameter(Mandatory, ParameterSetName = 'Start')][switch]$Start
 )
@@ -138,7 +139,7 @@ function Start-Platform {
     Assert-PlainPath $entry
     $settings = Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $identity = Get-Content -LiteralPath (Join-Path $data '.upgrade-id') -Raw -Encoding UTF8
-    if ($settings.Version -ne '2.14.0' -or $settings.Id -cne $identity -or $settings.Port -lt 1 -or $settings.Port -gt 65535 -or
+    if ($settings.Version -ne '2.14.4' -or $settings.Id -cne $identity -or $settings.Port -lt 1 -or $settings.Port -gt 65535 -or
         (Get-Item -LiteralPath $dbPath).Length -lt 100) { throw '正式数据或启动设置与此次升级不匹配。' }
 
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, [int]$settings.Port)
@@ -177,7 +178,7 @@ try {
     $oldPackage = Join-Path $oldProgram 'package.json'
     Assert-PlainPath $oldPackage
     $previous = Get-Content -Raw -LiteralPath $oldPackage | ConvertFrom-Json
-    if ($previous.name -ne 'linear-algebra-grading-desk' -or $previous.version -ne '2.13.0') { throw '请选择正在使用的 v2.13.0 程序目录。' }
+    if ($previous.name -ne 'linear-algebra-grading-desk' -or $previous.version -notmatch '^2\.(?:13\.0|14\.[0-4])$') { throw '请选择正在使用的 v2.13.0 或 v2.14.x 程序目录。' }
 
     if (!$Source) {
         switch (Read-Host '源码方式：1 Git，2 已下载的 ZIP') {
@@ -193,13 +194,28 @@ try {
         if ($Commit -notmatch '^[a-f0-9]{40}$') { throw '请输入已验收的 40 位 Git 提交号。' }
         if (Test-Path -LiteralPath $GitSource -PathType Container) { $GitSource = (Resolve-Path -LiteralPath $GitSource).ProviderPath }
         elseif ($GitSource -cne "$repository.git") { throw 'Git 源码请选择本机验收仓库或项目官方仓库。' }
-    } else {
-        if (!$ZipPath) { $ZipPath = (Read-Host '请输入已下载的 v2.14.0 源码 ZIP 路径').Trim().Trim('"') }
+    } elseif ($Source -eq 'ZIP') {
+        if (!$ZipPath) { $ZipPath = (Read-Host '请输入已下载的 v2.14.4 源码 ZIP 路径').Trim().Trim('"') }
         if (!$ZipSha256) { $ZipSha256 = (Read-Host '请输入验收记录中的 ZIP SHA-256').Trim() }
         $zip = (Get-Item -LiteralPath $ZipPath -Force).FullName
         Assert-PlainPath $zip
         if ($ZipSha256 -notmatch '^[a-f0-9]{64}$' -or (Get-Sha256 $zip) -ne $ZipSha256) {
             throw 'ZIP 校验失败。请核对源码文件和 SHA-256。'
+        }
+    } else {
+        if (!$SourceDirectory) { throw '缺少已下载的完整源码目录。' }
+        $sourceRoot = (Get-Item -LiteralPath $SourceDirectory -Force).FullName
+        Assert-PlainPath $sourceRoot
+        $sourcePackage = Get-Content -LiteralPath (Join-Path $sourceRoot 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($sourcePackage.name -ne 'linear-algebra-grading-desk' -or $sourcePackage.version -ne '2.14.4') { throw '请选择完整的 v2.14.4 源码。' }
+        $sourceFiles = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/source-files.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        if (!$sourceFiles.Count) { throw '源码文件清单为空，请重新下载完整源码。' }
+        foreach ($relative in $sourceFiles) {
+            if ($relative -notmatch '^(?:(?:server|shared|src|public|scripts|tests|docs)/[^:]+|(?:\.env\.example|\.gitignore|\.gitattributes|CONTRIBUTING\.md|LICENSE|README\.md|index\.html|package(?:-lock)?\.json|tsconfig(?:\.server)?\.json|vite\.config\.ts|[^/\\]+\.cmd))$' -or
+                $relative -match '(^|[/\\])\.\.([/\\]|$)' -or $relative -match '\\') { throw '源码清单含有不安全的路径，升级已停止。' }
+            $sourceFile = Join-Path $sourceRoot $relative
+            if (!(Test-Path -LiteralPath $sourceFile -PathType Leaf)) { throw '下载的源码不完整，请重新下载。' }
+            Assert-PlainPath $sourceFile
         }
     }
 
@@ -222,7 +238,7 @@ try {
         }
         if ($handles.Count -eq 0 -or !(Test-Path -LiteralPath $oldDb -PathType Leaf)) { throw '找不到旧平台数据库。' }
         $id = [guid]::NewGuid().ToString('N')
-        $install = Join-Path $parent ('v2.14.0-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $id.Substring(0, 8))
+        $install = Join-Path $parent ('v2.14.4-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $id.Substring(0, 8))
         if (Test-Path -LiteralPath $install) { throw '升级目录已存在，请重试。' }
         New-Item -ItemType Directory -Path $install | Out-Null
         $backup = Join-Path $install 'backup'
@@ -235,23 +251,31 @@ try {
         if ((Get-DataManifest $backup) -cne $expected -or (Get-DataManifest $old) -cne $expected) { throw '旧数据与备份不一致，升级已停止。' }
         Set-Content -LiteralPath (Join-Path $install 'backup-sha256.txt') -Value $expected -Encoding UTF8
 
-        Write-Host '正在获取 v2.14.0 并构建程序…'
+        Write-Host '正在准备 v2.14.4 并构建程序…'
         if ($Source -eq 'Git') {
             & git.exe clone --no-hardlinks --no-checkout --quiet -- $GitSource $app
             if ($LASTEXITCODE -ne 0) { throw 'Git 获取源码失败。' }
             & git.exe -C $app switch --quiet --detach $Commit
             if ($LASTEXITCODE -ne 0 -or (& git.exe -C $app rev-parse HEAD) -ne $Commit) { throw '源码与已验收的提交不符。' }
-        } else {
+        } elseif ($Source -eq 'ZIP') {
             $zipCopy = Join-Path $install 'source.zip'
             Copy-Item -LiteralPath $zip -Destination $zipCopy
             if ((Get-Sha256 $zipCopy) -ne $ZipSha256) { throw 'ZIP 复制后的校验失败。' }
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [IO.Compression.ZipFile]::ExtractToDirectory($zipCopy, $install)
-            Rename-Item -LiteralPath (Join-Path $install 'linear-algebra-grading-desk-2.14.0') -NewName 'app'
+            Rename-Item -LiteralPath (Join-Path $install 'linear-algebra-grading-desk-2.14.4') -NewName 'app'
+        } else {
+            New-Item -ItemType Directory -Path $app | Out-Null
+            foreach ($relative in $sourceFiles) {
+                $destination = Join-Path $app $relative
+                $directory = Split-Path -Parent $destination
+                if (!(Test-Path -LiteralPath $directory)) { New-Item -ItemType Directory -Path $directory -Force | Out-Null }
+                Copy-Item -LiteralPath (Join-Path $sourceRoot $relative) -Destination $destination
+            }
         }
         Set-Location -LiteralPath $app
         $package = Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json
-        if ($package.name -ne 'linear-algebra-grading-desk' -or $package.version -ne '2.14.0') { throw '下载的程序与 v2.14.0 不符。' }
+        if ($package.name -ne 'linear-algebra-grading-desk' -or $package.version -ne '2.14.4') { throw '下载的程序与 v2.14.4 不符。' }
         & npm.cmd ci --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) { throw '依赖安装失败，请检查网络后重试。' }
         & npm.cmd run build
@@ -267,16 +291,17 @@ try {
         Copy-AiSettings $oldProgram $app
         Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $install 'upgrade-v2.14.ps1')
         Set-Content -LiteralPath (Join-Path $data '.upgrade-id') -Value $id -Encoding ASCII -NoNewline
-        @'
+        Copy-Item -LiteralPath (Join-Path $app '启动批改平台.cmd') -Destination (Join-Path $install '启动批改平台.cmd')
+        $legacyLauncher = @'
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0upgrade-v2.14.ps1" -Start
-if not errorlevel 1 exit /b 0
-pause
-exit /b 1
-'@ | Set-Content -LiteralPath (Join-Path $install 'Start-v2.14.cmd') -Encoding ASCII
-        @{Version = '2.14.0'; Id = $id; Port = $Port} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $install 'upgrade-ready.json') -Encoding UTF8
+chcp 65001 >nul
+call "%~dp0启动批改平台.cmd"
+exit /b %errorlevel%
+'@
+        [IO.File]::WriteAllText((Join-Path $install 'Start-v2.14.cmd'), $legacyLauncher.Replace("`r`n", "`n").Replace("`n", "`r`n"), [Text.UTF8Encoding]::new($false))
+        @{Version = '2.14.4'; Id = $id; Port = $Port} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $install 'upgrade-ready.json') -Encoding UTF8
         Write-Host "升级完成。请记下这个目录：$install"
-        Write-Host '新版程序在 app，备份在 backup。双击 Start-v2.14.cmd 即可启动。'
+        Write-Host '新版程序在 app，备份在 backup。以后双击“启动批改平台.cmd”即可启动并打开网页。'
         Write-Host "启动后打开 http://127.0.0.1:$Port"
     } finally {
         foreach ($handle in $handles) { $handle.Dispose() }
