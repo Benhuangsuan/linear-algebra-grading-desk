@@ -35,7 +35,7 @@ function Read-Deployment {
     $configPath = Join-Path $root 'deployment-active.json'
     $upgradePath = Join-Path $root 'upgrade-ready.json'
     $startup = $null
-    $arguments = @()
+    $arguments = @{}
     if (Test-Path -LiteralPath $configPath -PathType Leaf) {
         try { $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json }
         catch { Stop-Launch '正式部署配置无法读取，请检查 deployment-active.json。' }
@@ -65,7 +65,7 @@ function Read-Deployment {
         if ($version -ne '2.14.4' -or !$config.Id -or !(Test-Path -LiteralPath $identityPath -PathType Leaf) -or
             [IO.File]::ReadAllText($identityPath) -cne $config.Id) { Stop-Launch '升级配置与原数据不匹配，已停止启动。' }
         $startup = Join-Path $root 'upgrade-v2.14.ps1'
-        $arguments = @('-Start')
+        $arguments = @{ Start = $true }
         if (!(Test-Path -LiteralPath $startup -PathType Leaf)) { Stop-Launch '缺少升级后的启动脚本，请保留原数据并核对升级目录。' }
     } else {
         $app = $root
@@ -230,6 +230,7 @@ function Invoke-Run {
                 if ($deployment.Startup) {
                     $startupArguments = $deployment.Arguments
                     & $deployment.Startup @startupArguments
+                    if ($LASTEXITCODE -ne 0) { Stop-Launch '平台启动失败，请查看上方提示。' }
                 } else {
                     & node.exe $deployment.Entry
                     if ($LASTEXITCODE -ne 0) { Stop-Launch '平台启动失败，请查看上方提示。' }
