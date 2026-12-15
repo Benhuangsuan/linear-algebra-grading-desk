@@ -21,7 +21,7 @@ test('评分配置：题型独立于奇偶，验证重复、父子题、总分�
 test('确定性汇总：完成性题不得扣正确性分，漏做不叠加，不确定不算漏做',()=>{
   const c=testConfig();const list=rows(c);assert.deepEqual(validateRows(c,list,3,true),[]);
   assert.equal(summarize(c,list).score,10);
-  assert.ok(validateRows(c,[list[0],{...list[1],verdict:'completed'},list[2]],3).some(e=>e.includes('数学判定')));
+  assert.ok(validateRows(c,[list[0],{...list[1],verdict:'completed'},list[2]],3).some(e=>e.includes('需要判断对错')));
   assert.ok(validateRows(c,[{...list[0],deduction:1},...list.slice(1)],3).length);
   const missing={...list[0],recognition:'missing' as const,verdict:'missing' as const,deduction:1,pages:[]};
   assert.deepEqual(validateRows(c,[missing,...list.slice(1)],3,true),[]);

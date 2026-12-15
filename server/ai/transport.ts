@@ -20,14 +20,14 @@ function safeUsage(value:unknown,key:string):unknown {
   if(value===undefined)return null;
   return JSON.parse(JSON.stringify(value,(_k,v:unknown)=>typeof v==='string'?scrub(v,key):v)) as unknown;
 }
-export async function complete(c:ProviderConfig,messages:Message[],fetcher:Fetch=fetch,signal?:AbortSignal,onInterrupted?:(result:TransportResult)=>void):Promise<TransportResult>{
+export async function complete(c:ProviderConfig,messages:Message[],fetcher:Fetch=fetch,signal?:AbortSignal,onInterrupted?:(result:TransportResult)=>void,onDelta?:(text:string)=>void):Promise<TransportResult>{
   if(!c.enabled)throw new AiError('disabled','真实 API 尚未启用；请先配置 AI_ALLOW_PAID 并获得调用授权');
   if(!c.key)throw new AiError('missing_key','未检测到 '+(c.id==='deepseek'?'DEEPSEEK_API_KEY':'DASHSCOPE_API_KEY'));
   assertRequestLimits(c,messages);
   const encoded=JSON.stringify(requestBody(c,messages));
   let response:Response;
   const timeout=AbortSignal.timeout(c.timeout);
-  try{response=await fetcher(c.endpoint+'/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+c.key,'Content-Type':'application/json'},body:encoded,signal:AbortSignal.any([timeout,...(signal?[signal]:[])]),redirect:'error'});}
+  try{response=await fetcher(c.endpoint+'/chat/completions',{method:'POST',headers:{Accept:'text/event-stream','Accept-Encoding':'identity',Authorization:'Bearer '+c.key,'Content-Type':'application/json'},body:encoded,signal:AbortSignal.any([timeout,...(signal?[signal]:[])]),redirect:'error'});}
   catch{throw new AiError(signal?.aborted?'cancelled':timeout.aborted?'timeout':'network','请求中断、网络不可达或超时；用量未知，预算按保守预留保留',false,{stage:'request'});}
   if(!response.ok){
     const status=response.status;await response.body?.cancel().catch(()=>{});
@@ -39,7 +39,7 @@ export async function complete(c:ProviderConfig,messages:Message[],fetcher:Fetch
     let parsed:z.infer<typeof wire>;
     try{parsed=wire.parse(await response.json());}catch(e){const code=signal?.aborted?'cancelled':timeout.aborted?'timeout':e instanceof SyntaxError||e instanceof ZodError?'format':'network';throw new AiError(code,'服务商响应未完成或格式错误；用量未知，保留预算预留',false,{httpStatus:response.status,stage:'response'});}
     const first=parsed.choices[0];if(!first)throw new AiError('format','服务商没有返回结果',false,{httpStatus:response.status,stage:'response'});
-    return {content:scrub(first.message.content,c.key),model:scrub(parsed.model??c.model,c.key),usage:safeUsage(parsed.usage,c.key),finish:first.finish_reason??'',httpStatus:response.status,reasoningCharacters:first.message.reasoning_content?.length??0};
+    onDelta?.(first.message.content);return {content:scrub(first.message.content,c.key),model:scrub(parsed.model??c.model,c.key),usage:safeUsage(parsed.usage,c.key),finish:first.finish_reason??'',httpStatus:response.status,reasoningCharacters:first.message.reasoning_content?.length??0};
   }
   const reader=response.body?.getReader();if(!reader)throw new AiError('format','服务商返回了空响应',false,{httpStatus:response.status,stage:'response'});
   const decoder=new TextDecoder();let pending='';let content='';let model=c.model;let finish='';let usage:unknown=null;let size=0;let reasoningCharacters=0;
@@ -49,7 +49,7 @@ export async function complete(c:ProviderConfig,messages:Message[],fetcher:Fetch
     const parsed=z.object({model:z.string().optional(),usage:z.unknown().optional(),choices:z.array(z.object({delta:z.object({content:z.string().nullable().optional(),reasoning_content:z.string().nullable().optional()}).passthrough(),finish_reason:z.string().nullable().optional()})).optional()}).safeParse(data);
     if(!parsed.success)throw new AiError('format','流式响应结构无效',false,{httpStatus:response.status,stage:'response'});const chunk=parsed.data;
     if(chunk.model)model=chunk.model;if(chunk.usage)usage=chunk.usage;
-    for(const choice of chunk.choices??[]){content+=choice.delta.content??'';reasoningCharacters+=choice.delta.reasoning_content?.length??0;if(choice.finish_reason)finish=choice.finish_reason;}
+    for(const choice of chunk.choices??[]){content+=choice.delta.content??'';if(choice.delta.content)onDelta?.(choice.delta.content);reasoningCharacters+=choice.delta.reasoning_content?.length??0;if(choice.finish_reason)finish=choice.finish_reason;}
     // reasoning_content intentionally neither requested as output nor persisted.
   };
   try{

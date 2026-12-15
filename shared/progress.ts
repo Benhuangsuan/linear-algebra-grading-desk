@@ -1,0 +1,1 @@
+export type Progress={assignmentId:string;id:string;label:string;kind:'reference'|'student';phase:'count'|'read'|'grade'|'organize'|'check'|'zoom';total:number;done:number;missing:number;unclear:number;unmatched?:boolean};

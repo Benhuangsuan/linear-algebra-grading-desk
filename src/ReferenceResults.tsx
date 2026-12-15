@@ -1,3 +1,4 @@
+import {explain} from './messages';
 import {useState} from 'react';
 import type {StoredFile} from '../shared/domain';
 import type {ReferenceResultSummary,ReferenceSelection} from '../shared/reference-task';
@@ -11,12 +12,12 @@ export function ReferenceResults({file,results,phase,busy,processing,onView,onRe
   <div className="toolbar">
    {complete&&<button type="button" onClick={()=>onView({fileId:file.id,resultId:complete.id},true)}>查看已识别结果</button>}
    {complete&&<button type="button" disabled={busy} onClick={onReparse}>重新整理</button>}
-   {latest&&latest.status!=='complete'&&<><button type="button" disabled={busy} onClick={()=>onRetry({fileId:file.id,resultId:latest.id})}>重试本文件</button>{latest.hasResponse&&<button type="button" disabled={busy} onClick={()=>onRecover({fileId:file.id,resultId:latest.id})}>免费尝试恢复</button>}</>}
-   {!complete&&results.length===1&&latest.questionCount>0&&<button type="button" onClick={()=>onView({fileId:file.id,resultId:latest.id},false)}>查看部分草稿（不能采用）</button>}
+   {latest&&latest.status!=='complete'&&<><button type="button" disabled={busy} onClick={()=>onRetry({fileId:file.id,resultId:latest.id})}>重试本文件</button>{latest.hasResponse&&<button type="button" disabled={busy} onClick={()=>onRecover({fileId:file.id,resultId:latest.id})}>尝试免费恢复结果</button>}</>}
+   {!complete&&results.length===1&&latest.questionCount>0&&<button type="button" onClick={()=>onView({fileId:file.id,resultId:latest.id},false)}>查看未完成的草稿（仅供核对）</button>}
   </div>
-  {latest&&latest.status!=='complete'&&latest.error&&<p className="reference-file-error">{latest.error}</p>}
-  {results.length>1&&<details className="reference-history"><summary>历史结果（{results.length} 版）</summary><label>选择结果版本<select aria-label={'历史结果 '+file.name} value={current?.id??''} onChange={e=>setChosen(e.target.value)}>{results.map(r=><option key={r.id} value={r.id}>{date(r.createdAt)} · {r.status==='complete'?'完整':'未完成'} · {r.questionCount} 道 · ¥{r.estimatedCny.toFixed(4)}{r.usageUnknown?'（含未知用量预留）':''}</option>)}</select></label>
-   {current&&<><button type="button" disabled={!current.available||!current.questionCount} onClick={()=>onView({fileId:file.id,resultId:current.id},current.status==='complete')}>{current.status==='complete'?'查看所选结果':'查看部分草稿（不能采用）'}</button>{!current.available&&<p>{current.unavailableReason}</p>}</>}
+  {latest&&latest.status!=='complete'&&latest.error&&<p className="reference-file-error">{explain(latest.error)}</p>}
+  {results.length>1&&<details className="reference-history"><summary>历史结果（{results.length} 版）</summary><label>选择结果版本<select aria-label={'历史结果 '+file.name} value={current?.id??''} onChange={e=>setChosen(e.target.value)}>{results.map(r=><option key={r.id} value={r.id}>{date(r.createdAt)} · {r.status==='complete'?'完整':'未完成'} · {r.questionCount} 道 · ¥{r.estimatedCny.toFixed(4)}{r.usageUnknown?'（含暂时无法确认用量的预留金额）':''}</option>)}</select></label>
+   {current&&<><button type="button" disabled={!current.available||!current.questionCount} onClick={()=>onView({fileId:file.id,resultId:current.id},current.status==='complete')}>{current.status==='complete'?'查看所选结果':'查看未完成的草稿（仅供核对）'}</button>{!current.available&&<p>{current.unavailableReason}</p>}</>}
   </details>}
  </div>;
 }

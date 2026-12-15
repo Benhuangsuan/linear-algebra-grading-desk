@@ -80,7 +80,7 @@ export type Grade = { provider: 'mock' | 'manual' | 'deepseek' | 'qwen'; model: 
 export const GRADING_GUIDANCE_LIMIT = 4000;
 export type Course = { id: string; name: string; aiGradingInstructions?: string; createdAt: string };
 export type Assignment = { id: string; courseId: string; title: string; description: string; aiGradingInstructions?: string; scope: string; archived: boolean; version: number; config: Config; createdAt: string };
-export type StoredFile = { id: string; assignmentId: string; kind: 'student'|'reference'|'prompt'; name: string; diskName: string; mime: string; size: number; pages: number | null; createdAt: string; text: string; warning: string; referenceLayout?:ReferenceLayout };
+export type StoredFile = { id: string; assignmentId: string; kind: 'student'|'reference'|'prompt'; name: string; diskName: string; wordOriginal?:string; mime: string; size: number; pages: number | null; createdAt: string; text: string; warning: string; referenceLayout?:ReferenceLayout };
 export type Submission = {
   id: string; assignmentId: string; fileId: string; studentName: string; studentId: string;
   status: 'uploaded'|'queued'|'processing'|'review'|'confirmed'|'failed';
@@ -98,7 +98,7 @@ export function configurationWarnings(c: Config): string[] {
   if (!c.questions.length) warnings.push('请补录题目清单');
   for (const q of c.questions) {
     const key=questionKey(q);
-    if (q.required && q.missingPenalty === null) warnings.push(`${key}：未设置漏做扣分（可显式填写 0）`);
+    if (q.required && q.missingPenalty === null) warnings.push(`${key}：请填写漏做扣几分。不扣分请填 0。`);
     if (q.type === 'graded' && q.errorPenalty === null) warnings.push(`${key}：未设置错误扣分`);
     if (c.mode === 'points' && q.maxPoints === null) warnings.push(`${key}：未设置逐题满分`);
     if (q.type === 'graded' && (!q.prompt.trim() || !q.answer.trim())) warnings.push(`${key}：题干或参考解未补录，自动意见须人工确认`);
@@ -119,12 +119,12 @@ export function validateRows(config: Config, rows: Judgment[], pages: number, co
     if (missing && row.verdict!=='missing') errors.push(`${row.key} 未做状态与判定不一致`);
     if (row.recognition==='uncertain' && row.verdict!=='uncertain') errors.push(`${row.key} 识别不清时不能判作正确或错误`);
     if (row.recognition==='found' && ['missing','uncertain'].includes(row.verdict)) errors.push(`${row.key} 判定与识别状态不一致`);
-    if (q.type==='graded' && row.recognition==='found' && !['correct','partial','incorrect'].includes(row.verdict)) errors.push(`${row.key} 正确性题须给出数学判定`);
-    if (q.type==='completion_only' && row.recognition==='found' && (row.verdict!=='completed' || row.deduction!==0)) errors.push(`${row.key} 完成性题已找到作答，不能扣正确性分`);
+    if (q.type==='graded' && row.recognition==='found' && !['correct','partial','incorrect'].includes(row.verdict)) errors.push(`${row.key} 需要判断对错，请选择评分判定`);
+    if (q.type==='completion_only' && row.recognition==='found' && (row.verdict!=='completed' || row.deduction!==0)) errors.push(`${row.key} 只检查是否完成。已找到作答，不能因答错扣分`);
     if (!q.required && missing && row.deduction!==0) errors.push(`${row.key} 非必做题不能因漏做扣分`);
     const limit=config.mode==='points' ? q.maxPoints ?? config.total : config.total;
     if (row.deduction!==null && row.deduction>limit) errors.push(`${row.key} 扣分超过上限`);
-    if (missing && q.required && q.missingPenalty!==null && row.deduction!==q.missingPenalty) errors.push(`${row.key} 漏做只能使用配置中的漏做扣分，不再叠加错误扣分`);
+    if (missing && q.required && q.missingPenalty!==null && row.deduction!==q.missingPenalty) errors.push(`${row.key} 已按漏做扣分，不能再扣答错的分数`);
     if (config.policy==='linear-algebra-1.1' && row.recognition==='found' && q.type==='graded') {
       const countLimit=q.part?1:Math.max(1,q.subparts?.length??0);
       if((row.errorCount??1)>countLimit) errors.push(`${row.key} 错误处数超过小问数量；无小问题目只计一处错误`);
@@ -133,8 +133,8 @@ export function validateRows(config: Config, rows: Judgment[], pages: number, co
     }
     if(config.policy==='linear-algebra-2'){
       if(row.recognition==='found'&&q.type==='graded'&&row.deduction!==(row.verdict==='correct'?0:q.errorPenalty))errors.push(row.key+' 一个扣分单元只扣一次错误分');
-      if((row.errorCount??1)>1)errors.push(row.key+' 不允许叠加连锁错误');
-      if(missing&&row.pages.length)errors.push(row.key+' 未检索到作答不得填写证据页');
+      if((row.errorCount??1)>1)errors.push(row.key+' 同一个错误引起的后续错误不重复扣分');
+      if(missing&&row.pages.length)errors.push(row.key+' 没找到作答时，请清空作答页码');
     }
     if (row.deduction && !row.reason.trim()) errors.push(`${row.key} 扣分须填写原因`);
     if (confirming && (!row.reviewed || row.recognition==='uncertain' || row.deduction===null || row.needsReview)) errors.push(`${row.key} 尚未完成复核或分值未确定`);

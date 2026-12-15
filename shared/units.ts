@@ -11,7 +11,7 @@ export function localGradingConfig(config:Config):Config {
 /** New grading snapshots only; never rewrites saved assignments or historical grades. */
 export function unitConfig(config:Config):Config {
   if(!config.confirmed)throw new Error('请先确认作业规则');
-  if(config.mode!=='deduction')throw new Error('真实批改当前使用扣分模式，请先明确题目扣分规则');
+  if(config.mode!=='deduction')throw new Error('AI 批改需要按题扣分。请先到作业设置中填写每道题的扣分规则');
   const questions=config.questions.flatMap(q=>{
     if(q.typeConfirmed===false)throw new Error(questionKey(q)+' 的检查方式尚未确认，请在作业设置核对。');
     if(q.missingPenalty===null||(q.type==='graded'&&q.errorPenalty===null))throw new Error(questionKey(q)+' 缺少明确扣分规则');
@@ -19,7 +19,7 @@ export function unitConfig(config:Config):Config {
     const split=splitUnits(q);const children=childrenOf(q);
     const sources=[...(q.referenceSources??[]),...children.flatMap(c=>c.referenceSources??[])];
     const referenceSources=sources.filter((s,i)=>sources.findIndex(p=>p.fileId===s.fileId&&p.page===s.page)===i).map(s=>({...s,graphic:sources.some(p=>p.fileId===s.fileId&&p.page===s.page&&p.graphic)}));
-    if(split&&!children.length)throw new Error(questionKey(q)+' 请确认独立命题/小题列表');
+    if(split&&!children.length)throw new Error(questionKey(q)+' 请核对哪些命题或小问要单独计分');
     if(split&&children.some(c=>c.confirmed===false))throw new Error(questionKey(q)+' 的小问尚未核对，请先到作业设置完成校对并保存。');
     return split?children.map(child=>({...q,part:child.label,children:[],subparts:[],unitMode:'whole' as const,
       parentKey:questionKey(q),childId:child.id,referenceSources,

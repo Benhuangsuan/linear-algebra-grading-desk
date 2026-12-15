@@ -4,6 +4,16 @@ import {providerId} from '../../shared/ai.js';
 import type {AiService} from './service.js';
 export function aiRoutes(service:AiService){
   const router=Router();
+  router.get('/assignments/:id/question-progress/events',(req,res)=>{
+    res.set({'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'})
+    res.flushHeaders()
+    const unsubscribe=service.watchProgress(req.params.id,p=>{
+      if(!res.destroyed)res.write('data: '+JSON.stringify(p)+'\n\n')
+    })
+    const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000)
+    res.once('close',()=>{clearInterval(heartbeat);unsubscribe()})
+  })
+  router.get('/assignments/:id/question-progress',(req,res)=>res.json(service.questionProgress(String(req.params.id))));
   router.get('/ai/providers',(_req,res)=>res.json(service.statuses()));
   router.post('/ai/providers/:id/test',async(req,res)=>{
     z.object({consent:z.literal(true)}).parse(req.body);

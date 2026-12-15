@@ -61,3 +61,331 @@
 .reference-material-choice{padding:10px 0;border-bottom:1px solid #e5eddc}.reference-material-choice>.checkbox{margin:0 0 8px}.reference-file-results .toolbar{flex-wrap:wrap;margin:8px 0}.reference-file-results button{font-size:13px;padding:6px 10px}.reference-file-state{display:block;font-size:13px;line-height:1.7;color:#627457}.reference-file-error{margin:8px 0;color:#985340;overflow-wrap:anywhere}.reference-history{margin:10px 0 0;font-size:13px}.reference-history summary{cursor:pointer;color:#52664a}.reference-history[open]{padding:12px 14px;background:#f7f9f4;border-radius:8px}.reference-history label{margin:12px 0;gap:8px}.reference-history>button{margin-bottom:2px}.reference-action-message{margin:12px 0}.reference-assistant .form-grid{margin-top:16px}.reference-assistant>.notice{margin-top:12px}
 .ai-grading-actions{flex-wrap:wrap;row-gap:18px}
 .ai-grading-actions>.checkbox{flex-basis:100%}
+
+:root{--green:#087665;--line:#e0e6e1;--muted:#64736e;background:#f5f6f2;color:#172f2b;font-variant-numeric:tabular-nums}
+button,.button,input,textarea,select{border-radius:9px}
+button,.button{transition:background .16s,box-shadow .16s,color .16s}
+.primary{background:var(--green);color:white;font-weight:600}
+.primary:hover{background:#085e51}
+.app{display:block}main{margin:0}.content,.wrap,.assignment-header{width:min(1192px,92%);padding:0;margin:auto}
+.navline{background:#fff;border-bottom:1px solid var(--line)}
+.wrap,.switch,.logo,.guide,.logo i,.statusline,.quick,.total,.original,.assignment-row footer{display:flex;align-items:center}
+.wrap{height:72px;gap:12px}
+.logo,.guide,.back,.edit,.assignment-row footer button,.quick button{background:none;border:none;padding:0}
+.logo{font-weight:700;font-size:19px;color:#103e36;gap:10px}
+.logo i{width:37px;height:37px;justify-content:center;border-radius:11px;background:#096556;color:#d5ffce}
+.switch{border-left:1px solid #dde5e1;margin-left:12px;padding-left:24px;color:#47645d;position:relative;gap:9px;min-width:0}
+.switch select{appearance:none;cursor:pointer;padding:5px 23px 5px 0;background:none;border:0;font-size:14px;max-width:320px;text-overflow:ellipsis}
+.switch svg{flex:none}.switch svg:last-child{position:absolute;right:0;pointer-events:none}
+.guide{margin-left:auto;color:#5b6c67}
+.course-page{padding:32px 0 56px}
+.course-page>.page-heading{position:relative;isolation:isolate;background:#103f39;border-radius:22px;color:white;min-height:224px;overflow:visible;padding:37px 46px;display:flex;flex-direction:column;align-items:start;gap:24px;margin:0}
+.course-page>.page-heading:before{content:"";position:absolute;inset:0;z-index:-1;background:url('/shape.svg') right center/auto 100% no-repeat;border-radius:inherit}
+.heroText{max-width:60%;overflow-wrap:anywhere}
+.heroText h1{font-size:32px;letter-spacing:1px}
+.heroText p{margin:7px 0 0;color:#c7e1d9;font-size:14px}
+.course-page .primary{color:#163d32;background:#d9f79d;border:none;padding:11px 18px}
+.course-page .primary:hover{background:#efffc5}
+.course-page .toolbar .icon-button{background:#ffffff19;color:white;padding:10px}
+.course-page .toolbar .menu-items{left:0;right:auto}
+.course-list-title{margin:34px 0 18px}.course-list-title h2{font-size:21px}.checkbox{font-size:13px}
+.assignment-list{border:none;background:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.assignment-list-heading{display:none}
+.assignment-row{position:relative;background:white;border:1px solid #dfe5df;border-radius:17px;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:23px 24px 0;box-shadow:0 3px 7px #183d2905;transition:border-color .2s,box-shadow .2s}
+.assignment-row:hover{background:white;border-color:#9dbdb0;box-shadow:0 6px 19px #184a3810}
+.stamp{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:#dcf4eb;color:#0b8877;margin-bottom:15px}
+.stamp svg{width:40px;fill:none;stroke:currentColor;stroke-width:1.1}
+.c1{background:#fff0d8;color:#be711b}.c2{background:#ece9ff;color:#7462c6}.c3{background:#e1efff;color:#4676bd}.c4{background:#ffebe4;color:#c76846}
+.assignment-row>.action-menu{position:absolute;top:20px;right:16px}
+.assignment-open{font-size:17px;color:#1b332f;padding:0}.assignment-open strong{font-weight:600}
+.assignment-open:after{content:"";position:absolute;inset:0;border-radius:17px}
+.range{margin-top:7px;color:#667873;font-size:13px;margin-bottom:23px}
+.meter{margin-top:auto}.meter>div,footer{display:flex;justify-content:space-between;font-size:12px;color:#60736d}
+.meter b{color:#1c3c34;font-size:14px}
+.meter em{font-style:normal;color:#946120}.done em{color:#087665}
+progress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:9px;overflow:hidden;margin:10px 0 20px;background:#eaf0ed}
+progress::-webkit-progress-bar{background:#eaf0ed}progress::-webkit-progress-value{background:#13977f;border-radius:9px}
+.assignment-row footer{border-top:1px solid #edf0ed;height:53px;position:relative;pointer-events:none}
+.assignment-row footer button{pointer-events:auto;color:#637670;font-size:13px}
+.assignment-row footer button:last-child,.edit,.original,.back:hover,.guide:hover{color:#087665;font-weight:600}
+.assignment-row footer button:hover,.edit:hover,.original:hover{text-decoration:underline}
+.assignment-list>.list-empty{grid-column:1/-1}
+.assignment-header{background:none;padding-top:25px}
+.back{font-size:13px;color:#527169;margin-bottom:14px}
+.assignment-header .page-heading{margin-bottom:10px}.assignment-header h1{font-size:27px}
+.assignment-header p{font-size:14px;margin-top:3px}
+.tabs button{font-size:15px}.tabs button.active{border-color:#087665;color:#087665}
+.assignment-content{padding:22px 0 60px}
+.statusline{justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.quick{gap:6px}.quick button{padding:9px 14px;border-radius:10px;font-size:14px}
+.quick b{font-size:13px;opacity:.8}.quick button[aria-pressed=true]{background:#143f37;color:#fff}
+.total{gap:12px;color:#45655d;font-size:13px}.total progress{width:150px;margin:0;height:8px}
+.workspace-toolbar{margin-bottom:16px;flex-wrap:wrap;gap:12px}
+.workspace-toolbar .toolbar{flex-wrap:wrap;gap:9px}
+.search-field,.inline-select{background:white;border:1px solid #dae2dd;border-radius:9px;padding:0 12px;height:39px;color:#526d63}
+.search-field{width:240px}.search-field input{font-size:13px}
+.workspace-toolbar .toolbar>button:nth-of-type(2){background:#e1f3ec;color:#076553;border-color:#bcdfd3;font-weight:600}
+.workspace-toolbar .toolbar>button:nth-of-type(2):hover{background:#cbeee2}
+.selection-toolbar{margin:0 0 14px;color:#526963}
+.submission-list{border-radius:15px;box-shadow:0 4px 14px #132b2405}
+.list-heading{border-radius:15px 15px 0 0;background:#e9eeea;color:#526b63;font-size:13px}
+.list-heading,.submission-row{grid-template-columns:minmax(145px,1fr) 17% 17% 300px}
+.submission-row{min-height:68px}.submission-name{gap:13px}.sid{display:block;font-size:11px;color:#687b74;margin-top:3px}
+.submission-name strong{font-weight:600}
+.submission-score strong{font:600 21px "Segoe UI","Microsoft YaHei",sans-serif;color:#1d3931}
+.submission-score span{background:#fff2db;color:#94560b;font-size:11px;padding:3px 7px;border-radius:6px}
+.confirmed-mark,.confirmed .submission-score strong{color:#09866c}
+.deduction-toggle{color:#8a4d2c;font-size:13px}.deduction-details{background:#fafbf8;box-shadow:inset 3px 0 #93b9a9}
+.deduction-item p{color:#344e45;font-size:13px}.deduction-amount{color:#b4582a}
+.original,.edit{gap:4px;color:#39675c;text-decoration:none;font-size:13px;font-weight:400}.row-actions{gap:18px}
+.confirm-button{color:white;background:#087665;border-color:#087665;padding:7px 12px;font-size:12px}
+.confirm-button:hover{background:#125147}
+.submission-row:has(input:checked){background:#edf9f3}
+@media(max-width:1050px){.assignment-list{grid-template-columns:repeat(2,minmax(0,1fr))}.list-heading,.submission-row{grid-template-columns:1fr 16% 15% 250px;gap:10px}.row-actions{gap:9px}.course-page>.page-heading:before{background-position:right -110px center}.workspace-toolbar .toolbar{justify-content:start}}
+@media(max-width:800px){.course-page>.page-heading:before{opacity:.5;background-position:right -210px center}.total progress{width:90px}.list-heading,.submission-row{grid-template-columns:1fr 17% 16% 145px}.original,.edit{display:none}.assignment-row{padding:18px 17px 0}.quick button{padding:8px}.heroText{max-width:75%}}
+@media(max-width:650px){.logo{font-size:15px;gap:6px}.logo i{width:30px;height:30px}.wrap{gap:5px;height:59px}.switch{padding-left:10px;margin-left:5px;gap:0}.switch select{font-size:12px}.switch svg:first-child,.guide span{display:none}.course-page{padding-top:16px}.course-page>.page-heading{padding:23px;min-height:180px;gap:18px}.heroText h1,.assignment-header h1{font-size:21px}.heroText p{font-size:12px}.course-page>.page-heading:before{background-size:auto 78%;background-position:right -192px center}.assignment-list{grid-template-columns:1fr;gap:13px}.course-list-title{margin:21px 0 13px}.course-list-title h2{font-size:18px}.stamp{position:absolute;top:18px;width:39px;height:39px}.stamp svg{width:34px}.assignment-open,.range{margin-left:50px;margin-right:26px}.assignment-open{font-size:15px}.range{font-size:12px;margin-bottom:16px}.meter progress{margin-bottom:12px}.assignment-row footer{height:46px}.quick{justify-content:space-between;gap:0;width:100%}.quick button{font-size:12px;padding:8px 6px;gap:4px}.total{width:100%;font-size:12px}.total progress{flex:1}.workspace-toolbar .search-field{width:100%;max-width:none}.workspace-toolbar .toolbar{gap:7px}.workspace-toolbar .toolbar>button,.workspace-toolbar .button,.inline-select{padding:7px;font-size:11px;height:34px}.list-heading,.submission-row{grid-template-columns:1fr 16% 19% 86px;gap:4px;padding:0 7px;font-size:11px}.submission-name{gap:4px;flex-wrap:wrap}.sid{font-size:9px}.submission-score strong{font-size:15px}.submission-score span{font-size:9px;padding:1px 2px}.row-actions{gap:2px}.row-actions .icon-button{padding:3px}.deduction-toggle{font-size:10px;gap:1px}.deduction-toggle svg{width:11px}.list-heading small{display:none}.selection-toolbar{gap:8px}.assignment-header{padding-top:16px}.assignment-content{padding-top:12px}.statusline{margin-bottom:12px}}
+
+
+:root{font-size:16px;background:#f5f7f4;color:#182f2a;--green:#076d5b;--line:#e3e9e5}
+.content,.wrap,.assignment-header{width:min(1104px,92%)}
+button,.button,label,p,.subtle,.text-button,.guide,.switch select,.menu-items>button,.menu-items>a,.checkbox,.inline-select{font-size:15px}
+.guide{color:#455f57}.wrap{height:68px}.logo{font-size:18px}
+.course-page>.page-heading{min-height:186px;padding:32px 40px;gap:20px}
+.course-page>.page-heading:before{opacity:.84}
+.heroText h1{font-size:30px}.course-page .primary{font-size:15px}
+.course-page .course-list-title{margin:30px 0 16px;padding:0}
+.assignment-list{display:block;background:white;border:1px solid var(--line);border-radius:16px}
+.assignment-list-heading,.assignment-row{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(125px,.85fr) minmax(165px,1fr) 124px 38px;align-items:center;padding:0 24px;gap:20px}
+.assignment-list-heading{height:50px;font-size:14px;background:#ebf0ec;color:#51665f;border-radius:16px 16px 0 0}
+.assignment-row{min-height:83px;border:0;border-top:1px solid var(--line);box-shadow:none;border-radius:0}
+.assignment-row:last-child{border-radius:0 0 16px 16px}
+.assignment-row:hover{background:#f8fbf8;box-shadow:none;border-color:var(--line)}
+.assignment-row>.action-menu{position:relative;inset:auto}
+.assignment-open,.range,.meter,.meter progress{margin:0}
+.range{font-size:15px;color:#586c64;overflow-wrap:anywhere}
+.assignment-open{font-size:17px;line-height:1.6;padding:12px 0}
+.meter{display:flex;gap:16px;align-items:center;font-size:15px;color:#36594f}
+.meter span{white-space:nowrap}.meter progress{width:60%;height:8px}
+.enter{background:none;color:#08705e;position:relative;border:none;font-size:15px;padding:9px 0;justify-content:end}
+.enter:hover{background:none;text-decoration:underline}
+.assignment-header{border:none;padding-top:34px}
+.assignment-header .page-heading{align-items:center;gap:15px;justify-content:start;margin:0}
+.assignment-header h1{font-size:26px;line-height:1.45;overflow-wrap:anywhere}
+.back,.settingsLink,.assignment-header .icon-button{background:transparent;color:#35564e;border:0;margin:0;padding:9px}
+.back{margin-left:-9px}.settingsLink{margin-left:auto}
+.assignment-content{padding-top:24px}
+.workspace-toolbar{margin-bottom:25px}
+.workspace-toolbar .toolbar>button,.workspace-toolbar .button{height:42px;font-size:15px;padding:0 18px;border-radius:10px}
+.workspace-toolbar .toolbar>button:first-child{font-weight:600;background:#076d5b;color:#fff;border-color:#076d5b}
+.workspace-toolbar .toolbar>button:first-child:hover{background:#0e5548}
+.workspace-toolbar .toolbar .primary,.workspace-toolbar .toolbar .export{background:white;color:#245045;border-color:#d5dfda;font-weight:400}
+.workspace-toolbar .toolbar .primary:hover,.workspace-toolbar .toolbar .export:hover{background:#e9f4ed}
+.total{font-size:15px;gap:18px;color:#50655e}.total b{font-size:16px;color:#153b33;margin-left:4px}.total progress{width:176px}
+.submission-list{border-radius:16px;box-shadow:0 3px 15px #223a2a03}
+.refine,.find,.allPick,.picked,.context,.context a,.checked{display:flex;align-items:center}
+.refine{justify-content:space-between;padding:0 24px;gap:16px;min-height:76px}
+.quick{gap:30px}.quick button,.quick button[aria-pressed=true]{font-size:16px;border-radius:0;background:none;color:#50645d;padding:0;height:54px;position:relative}
+.quick button[aria-pressed=true]{color:#006b56;font-weight:600}
+.quick button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;left:8%;right:8%;height:3px;border-radius:4px;background:#00836b}
+.find{gap:10px}.search-field,.inline-select{background:#f4f6f4;border:none;height:40px;font-size:14px}
+.search-field input{font-size:14px;color:#1b3931}.search-field{width:205px}.search-field:focus-within{outline:2px solid #77baa7}
+.inline-select{width:117px;cursor:pointer}.picked{gap:14px;background:#eff9f4;padding:12px 24px;font-size:15px}
+.list-heading,.submission-row{grid-template-columns:minmax(0,1.4fr) .7fr 1fr 180px;gap:18px;padding:0 26px}
+.list-heading{background:#f3f6f3;border-radius:0;color:#52665f;font-size:14px;height:46px}
+.allPick{flex-direction:row;gap:17px;font-size:inherit;color:inherit;cursor:pointer}.actionHead{text-align:right;padding-right:42px}
+.submission-row{min-height:68px;font-size:16px}
+.submission-row:hover{background:#f9fbf9}.submission:last-child .submission-row{border-radius:0 0 16px 16px}
+.submission-select{width:17px;height:17px;accent-color:var(--green);cursor:pointer}
+.submission-name{gap:17px;flex-wrap:wrap}.studentLink{font-size:16px;font-weight:500;text-decoration:none;overflow-wrap:anywhere;padding:10px 0}
+.studentLink:hover,.submission-score button:hover{color:#006b56;text-decoration:underline}
+.number,.row-state{font-size:14px;color:#53665e}
+.submission-score button,.deduction-toggle,.submission-row .subtle{font-size:15px;background:none;color:#456158;border:0;padding:8px 0}
+.submission-score button{font:600 18px "Segoe UI","Microsoft YaHei",sans-serif;color:#183b32}
+.deduction-toggle{gap:10px;color:#176756}.submission-row .subtle{color:#718079}
+.row-actions{gap:12px}.checked,.confirm-button,.editNow{justify-content:center;gap:5px;min-width:94px;font-size:15px;font-weight:500;color:#08715d}
+.checked{color:#60796e}.confirm-button,.editNow{background:#ebf7f1;border:0;padding:9px 13px}
+.confirm-button:hover,.editNow:hover{background:#076d5b;color:#fff}
+.context{gap:24px;padding:12px 0 6px}.context a,.context button,.deduction-tools a,.deduction-tools button{font-size:15px;gap:6px;color:#086356;text-decoration:none}
+.deduction-item p,.deduction-item>strong,.deduction-amount,.deduction-item .subtle{font-size:15px}
+.deduction-details{padding:8px 26px 18px 60px}
+.modal p,.modal label,.modal button,.quiet-details summary,table th,table td,.material-row,.form-grid label{font-size:14px}
+@media(max-width:920px){
+.assignment-list-heading,.assignment-row{grid-template-columns:minmax(0,1fr) 140px 110px 32px;gap:12px;padding:0 16px}.range,.assignment-list-heading span:nth-child(2){display:none}
+.refine{padding:0 16px}.quick{gap:17px}.total progress{width:105px}.list-heading,.submission-row{padding:0 16px;gap:10px;grid-template-columns:minmax(0,1.4fr) .7fr 1fr 150px}
+}
+@media(max-width:760px){
+.refine{flex-wrap:wrap;gap:8px;padding:4px 15px 14px}.quick{width:100%;justify-content:space-between}.find{width:100%}.search-field{flex:1;max-width:none;min-width:0}
+.workspace-toolbar .toolbar{width:100%;gap:8px}.workspace-toolbar .toolbar>button,.workspace-toolbar .button{flex:1;padding:0 9px;font-size:14px}
+.total{width:100%}.total progress{flex:1}.assignment-header .page-heading{gap:6px}.settingsLink{font-size:14px;padding:8px 2px}
+}
+@media(max-width:650px){
+.content,.wrap,.assignment-header{width:93%}.wrap{height:58px}.logo{font-size:15px}.switch select{font-size:14px}
+.course-page>.page-heading{padding:22px;min-height:155px;gap:15px}.heroText h1{font-size:22px}.heroText{max-width:83%}
+.course-page .course-list-title{margin:22px 0 13px}.checkbox{font-size:14px}
+.assignment-list-heading{display:none}.assignment-row{grid-template-columns:minmax(0,1fr) 28px;gap:8px;padding:16px;min-height:90px}.assignment-row:first-of-type{border-top:none}
+.assignment-row>.action-menu{grid-area:1/2}.assignment-open{font-size:16px;padding:0}.meter{grid-area:2/1;font-size:14px}.enter{display:none}
+.assignment-header{padding-top:20px}.assignment-header h1{font-size:18px}.assignment-header .icon-button{padding:3px}.settingsLink svg{display:none}
+.assignment-content{padding-top:15px}.workspace-toolbar{margin-bottom:16px;gap:16px}.quick button,.quick button[aria-pressed=true]{font-size:15px;height:44px}
+.list-heading,.submission-row{padding:0 10px;grid-template-columns:minmax(0,1fr) 14% 19% 100px;gap:5px;font-size:13px}
+.submission-name,.allPick{gap:7px}.submission-name{display:grid;grid-template-columns:16px minmax(0,1fr)}.number,.row-state{grid-column:1/-1;font-size:12px;overflow-wrap:anywhere}
+.studentLink{font-size:14px}.submission-select{width:15px;height:15px;min-width:15px}.submission-row{min-height:62px}
+.submission-score button{font-size:16px}.submission-score{align-items:start}
+.deduction-toggle,.submission-row .subtle{font-size:13px;gap:3px}
+.row-actions{gap:2px}.row-actions .confirm-button,.checked,.editNow{font-size:13px;padding:9px 5px;min-width:64px;gap:1px}
+.actionHead{padding-right:12px}.row-actions .icon-button{padding:8px 4px}
+.deduction-details{padding:6px 14px 14px}.deduction-item p,.deduction-item>strong,.deduction-amount,.deduction-tools a,.deduction-tools button{font-size:14px}
+}
+
+.setup-page{max-width:none}.setup-page>section{border-radius:16px}.setup-page .rule-summary span,.setup-page .rule-description,.setup-page .material-row .text-button,.setup-page .material-row span,.setup-page summary{font-size:14px}.rule-summary strong{font:600 22px "Segoe UI",sans-serif;color:#1e493c}
+@media(max-width:650px){.setup-page .rule-summary{flex-wrap:wrap;gap:15px}.rule-summary>div{gap:5px}.workspace-toolbar .toolbar .primary{height:42px;font-size:14px}.settingsLink{white-space:nowrap}.submission-row .row-actions .confirm-button{font-size:13px;padding:9px 5px}}
+
+@media(min-width:921px){.assignment-list-heading,.assignment-row{grid-template-columns:minmax(0,1.6fr) minmax(125px,.85fr) minmax(165px,1fr) 38px}}
+@media(min-width:651px) and (max-width:920px){.assignment-list-heading,.assignment-row{grid-template-columns:minmax(0,1fr) 170px 32px}}
+.assignment-open:after{z-index:1}.assignment-row>.action-menu{z-index:2}.assignment-row:has(.menu-items){z-index:3}
+.submission-score button{font:400 21px Georgia,"Microsoft YaHei",serif;letter-spacing:-.4px;font-variant-numeric:tabular-nums;color:#244d44}
+.confirmed .submission-score button{color:#087664}
+.submission-name .number{color:#62756f;font-size:14px}
+.deduction-tools{flex-wrap:wrap}
+@media(max-width:920px){.submission-name{display:grid;grid-template-columns:17px 1fr;row-gap:1px}.studentLink{padding:0}.submission-name .number{grid-column:2;font-size:13px}}
+@media(max-width:650px){.submission-score button{font-size:20px}.submission-name .number{grid-column:1/-1;font-size:12px}.deduction-toggle{white-space:normal}.submission-name{column-gap:5px}.deduction-tools{justify-content:flex-start}}
+
+.noteLabel,.noteLink{font-size:15px;color:#27685b;line-height:1.9}.noteLink{color:#536e68}@media(max-width:650px){.noteLink{font-size:13px}}
+
+.number{padding:0;border:none;background:none;line-height:1.6}
+.number:hover,.studentLink:hover{text-decoration:underline;background:none}
+.setup-page .settings-section{border-radius:16px}
+.setup-page .section-heading{gap:12px;flex-wrap:wrap}
+.jump{margin-left:auto;background:#e4f5ed;border:1px solid #b8dace;color:#075f4c;font-weight:600}
+.reference-workflow{scroll-margin-top:22px;background:#f6faf7;border-radius:12px;padding:18px}
+.reference-workflow>summary{font-weight:600;font-size:17px}
+.reference-workflow>label{margin:16px 0;max-width:360px}
+.setup-page .material-row .toolbar{flex-wrap:wrap}
+.assignment-row:has(.menu-items){z-index:6}
+@media(max-width:650px){.setup-page .section-heading h2{width:100%}.jump{margin-left:0}.setup-page .section-heading button{padding:8px 10px;font-size:14px}.setup-page .section-heading .toolbar{flex-wrap:wrap}.reference-workflow{padding:10px}.setup-page .material-row{flex-wrap:wrap}.submission-name .number{text-align:left}.settingsLink{font-size:13px}}
+
+.reference-material-choice{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:8px 14px;border-color:var(--line);padding:13px 0}
+.reference-material-choice>.checkbox{margin:0;overflow-wrap:anywhere}
+.reference-file-results>.toolbar:empty{display:none}
+.reference-file-state,.notice,.reference-workflow .subtle{font-size:14px}
+.reference-file-results{min-width:0;max-width:100%}
+@media(max-width:650px){.assignment-header h1{font-size:17px}.assignment-header .page-heading{gap:4px}.settingsLink{font-size:13px}.assignment-header .back{padding-right:3px}.quick{min-width:0}.workspace-toolbar .toolbar{flex-wrap:wrap}}
+
+
+:root{--green:#aa4629;--line:#e9e2d8;--muted:#786d64;background:#f8f5ef;color:#322921;accent-color:var(--green)}
+.warm main{margin-left:244px}
+.warm .navline{position:fixed;inset:0 auto 0 0;width:244px;border-right:1px solid #e3dacd;background:#f1ebe0;z-index:10}
+.warm .wrap{height:100%;width:100%;padding:32px 18px 24px;display:grid;grid-template-columns:minmax(0,1fr) 32px;grid-template-rows:auto auto minmax(0,1fr) auto;gap:20px 4px}
+.warm .logo,.rail,.warm .guide{grid-column:1/-1;justify-self:stretch}
+.warm .logo{justify-content:start;color:#462b1e;font-size:20px;padding:0 8px 10px}
+.warm .logo i{color:#fff4dc;background:#aa472e;border-radius:12px}
+.warm .switch{border:0;margin:0;padding:0 0 0 7px;color:#644c3e}
+.warm .switch select{font-size:14px;color:#523c30}
+.rail{display:flex;flex-direction:column;gap:4px;align-self:start;overflow:auto;max-height:100%;border-top:1px solid #e1d7c8;padding-top:18px}
+.rail button{white-space:normal;overflow-wrap:anywhere;flex:none;color:#6e594a;border:0;justify-content:start;text-align:left;border-radius:10px;background:none;line-height:1.65;font-size:14px;padding:12px}
+.rail button:first-child{font-size:16px;margin-bottom:6px}
+.rail button.current{background:#fffdf8;color:#a23c20;box-shadow:0 1px 5px #6a35110c;font-weight:600}
+.rail button:hover{background:#ffffff80}
+.warm .guide{margin:0;padding:12px 10px;justify-content:start;color:#725f52}
+.content,.assignment-header{width:min(1110px,90%)}
+.course-page{padding-top:46px}
+.course-page>.page-heading{border-radius:18px;background:#f3e1cb;color:#492818;min-height:208px;justify-content:center;gap:22px}
+.course-page>.page-heading:before{background-image:url('/paper.svg');opacity:1;background-size:auto 100%}
+.heroText h1{font:700 34px/1.3 "STZhongsong","SimSun",serif;letter-spacing:1px}
+.course-page .primary,.primary,.workspace-toolbar .toolbar>button:first-child{background:#ab472a;color:white;border-color:#ab472a}
+.course-page .primary:hover,.primary:hover,.workspace-toolbar .toolbar>button:first-child:hover{background:#87341d;color:white}
+.course-page .toolbar .icon-button{background:#fff7ec96;color:#663e29}
+.course-list-title h2{font-size:20px}
+.assignment-list,.submission-list,.setup-page .settings-section{background:#fffefa;border-color:#e7ded3;border-radius:15px}
+.assignment-list-heading,.list-heading{background:#f2ede5;color:#6f5f51}
+.assignment-list-heading{height:47px}
+.assignment-row{background:transparent;min-height:84px}
+.assignment-row:hover,.submission-row:hover{background:#fcf7ee}
+.assignment-row,.submission,.settings-section,.deduction-item,.material-row{border-color:#ede5da}
+.assignment-open,strong,.assignment-open strong,.studentLink,.rule-summary strong{color:#392b21}
+.range,.meter,.subtle,.number,.submission-name .number,.allPick,.checked,.total,.icon-button,.submission-row .subtle,.noteLink,.noteLabel,.checkbox,.rule-description,.rule-summary span,label,.back,.settingsLink,.assignment-header .icon-button{color:#766557}
+.assignment-header{padding-top:43px}
+.assignment-header h1{font-size:28px;color:#37251c}
+.assignment-content{padding-top:28px}
+.total b,.studentLink:hover,.number:hover,.submission-score button,.confirmed .submission-score button,.context a,.context button,.deduction-tools a,.deduction-tools button,.text-button,.back:hover,.deduction-toggle{color:#91432d}
+.submission-score button{font-size:22px}
+progress::-webkit-progress-bar{background:#ede6db}progress::-webkit-progress-value{background:#c3623d}
+.done progress::-webkit-progress-value{background:#77835d}
+.checked,.checked svg{color:#65734b}
+.confirm-button,.editNow,.jump{background:#fae9dc;color:#993c22;border-color:#eed3c1}
+.confirm-button:hover,.editNow:hover{background:#a34024}
+.workspace-toolbar .toolbar .primary,.workspace-toolbar .toolbar .export,button,.button,select,input,textarea{background-color:#fffefa;border-color:#e1d5c9;color:#48372b}
+button:hover,.button:hover,.workspace-toolbar .toolbar .primary:hover,.workspace-toolbar .toolbar .export:hover{background-color:#f6ede2;border-color:#d7bda6;color:#84371f}
+.icon-button,.logo,.guide,.settingsLink,.text-button,.number,.deduction-toggle,.assignment-open,.submission-score button,.back{background:transparent}
+.quick{gap:3px;background:#f4efe7;border-radius:10px;padding:4px}
+.quick button,.quick button[aria-pressed=true]{height:35px;padding:0 14px;font-size:15px;border-radius:7px;color:#655449}
+.quick button[aria-pressed=true]{background:#fffefa;color:#9c3e21;box-shadow:0 1px 4px #713f2626}
+.quick button[aria-pressed=true]:after{display:none}
+.refine{min-height:82px}
+.search-field,.inline-select,.reference-workflow{background:#f8f4ed;color:#665449}
+.search-field input{background:transparent;color:#413023}
+.search-field:focus-within,input:focus,textarea:focus,select:focus{outline-color:#dca083;border-color:#c87952}
+.submission-select{accent-color:#ad492b}
+.submission-row:has(input:checked),.picked,.deduction-details{background:#fdf4e8}
+.deduction-details{box-shadow:inset 3px 0 #d99970}
+.deduction-item p,.deduction-item>strong{color:#533b2c}
+.deduction-amount{color:#ae4424}
+@media(min-width:1051px) and (max-width:1250px){.quick button,.quick button[aria-pressed=true]{padding:0 8px}.search-field{width:165px}.list-heading,.submission-row{grid-template-columns:minmax(0,1.4fr) .5fr 1fr 158px;gap:12px;padding:0 18px}.assignment-list-heading,.assignment-row{grid-template-columns:1.45fr .85fr 1fr 34px}.course-page>.page-heading:before{background-position:right -100px center}}
+@media(max-width:1050px){.warm main{margin:0}.warm .navline{position:static;width:100%}.warm .wrap{display:flex;width:92%;height:66px;padding:0;gap:8px}.warm .logo{padding:0;font-size:16px}.warm .guide{margin-left:auto;padding:6px}.rail{display:none}.course-page,.assignment-header{padding-top:24px}.content,.assignment-header{width:93%}.quick button,.quick button[aria-pressed=true]{padding:0 8px;font-size:14px}}
+@media(max-width:760px){.heroText h1{font-size:23px}.assignment-header h1{font-size:20px}.course-page>.page-heading{min-height:164px}.course-page>.page-heading:before{background-size:auto 80%;background-position:right -125px center;opacity:.78;mask-image:linear-gradient(to right,transparent 47%,black 80%)}.refine{padding-top:14px;gap:12px}.quick button,.quick button[aria-pressed=true]{flex:1;padding:0}.warm .wrap{gap:3px}.warm .switch select{font-size:13px}.submission-score button{font-size:20px}.assignment-row{min-height:90px}}
+
+.warm .reference-file-state,.warm .material-row>svg,.warm .material-row span,.warm .reference-step summary{color:#694f40}
+.warm .primary{color:#fff}.warm .primary:hover{color:white}.warm .quick button{white-space:nowrap}
+.warm .assignment-header .settingsLink:hover{background:#f0e5d9}
+.warm .submission-name .number{color:#796958}
+.warm .rail button{font-size:14px;padding-inline:10px;line-height:1.6}
+@media(max-width:650px){.warm .assignment-header h1{font-size:17px}.warm .workspace-toolbar .toolbar>button{font-size:14px}}
+
+.question-meter{margin:14px 0 18px;padding:16px 20px;border:1px solid #e9d4bc;border-radius:12px;background:#fffaf2;color:#543627;min-width:0}
+.question-meter>div{display:flex;align-items:baseline;gap:12px;justify-content:space-between;font-size:15px}
+.question-meter span{overflow-wrap:anywhere}
+.question-meter b{white-space:nowrap;color:#973d21;font-size:16px;font-variant-numeric:tabular-nums}
+.question-meter progress{width:100%;height:9px;margin:12px 0 0;accent-color:#af4c2c}
+.question-meter progress::-webkit-progress-value{transition:none}
+.question-meter p{font-size:14px;color:#824f31;margin:8px 0 0}
+@media(max-width:650px){.question-meter{padding:12px}.question-meter>div{font-size:14px;flex-wrap:wrap}}
+
+
+.editor-secondary,.modal-actions,.reference-workflow .toolbar{flex-wrap:wrap}.modal .text-button,.modal-actions button,.reference-workflow button{white-space:normal}.find select{width:142px}.quick button{white-space:nowrap}@media(max-width:650px){.find select{width:121px}}
+.reference-add .form-grid>label{display:flex;flex-direction:column;line-height:22px}.reference-add .form-grid :is(select,input){height:44px;margin:0;box-sizing:border-box}
+
+.setup-page .reference-step>summary{font-size:17px;font-weight:600;line-height:1.6}.modal .reference-add .form-grid{align-items:end}.modal .reference-add .form-grid>label{margin:0;padding:0;gap:8px;line-height:24px}.modal .reference-add .form-grid>label>:is(input,select){margin:0;height:44px;min-height:44px;max-height:44px}
+
+.submission .failure-link{display:block;color:#a23f29;font-weight:600;white-space:normal}.history-item p{line-height:1.7;overflow-wrap:anywhere}
+
+/* Let the action column fit both the icons and the subquestion label. */
+.question-table :is(th,td):last-child{width:1%;min-width:calc(5em + 24px);white-space:nowrap}
+.question-table .text-button,.question-table .toolbar{white-space:nowrap;flex-wrap:nowrap}
+.question-meter[role=status]{overflow-wrap:anywhere}
+
+.warm .rail button{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.warm .rail button:first-child{display:flex}
+.question-table .child-disclosure{display:block;text-align:left}
+.question-table .child-disclosure svg{vertical-align:middle}
+@media(max-width:650px){
+ .question-table :is(th,td){padding-inline:4px}
+ .question-table :is(th,td):last-child{min-width:60px}
+ .question-table .wide-label{display:none}
+ .question-table .child-disclosure,.question-table .child-question-row .text-button{font-size:12px;line-height:1.6;padding:3px 0}
+ .question-table .child-question-row td:first-child{padding-left:12px}
+ .question-table .toolbar{gap:0}
+ .question-table .icon-button{width:27px;padding-inline:2px}
+}
+
+@media(min-width:761px){
+ .warm .submission-row,.warm .list-heading{grid-template-columns:minmax(0,1.85fr) .64fr 1fr 166px}
+ .warm .submission-name{column-gap:13px;row-gap:3px}
+}
+.student-progress{display:inline-flex;align-items:center;gap:7px;width:clamp(106px,9vw,150px);font-variant-numeric:tabular-nums;font-size:12px;color:#8b4329;white-space:nowrap}
+.student-progress progress{height:6px;flex:1;min-width:32px;width:0;margin:0;accent-color:#af4c2c;appearance:none;border:0;background:#ede4d8;border-radius:6px;overflow:hidden}
+.student-progress progress::-webkit-progress-bar{background:#ede4d8}
+.student-progress progress::-webkit-progress-value{background:#ac5132;border-radius:6px;transition:none}
+.student-progress progress:indeterminate{appearance:auto}
+@media(max-width:760px){.student-progress{grid-column:1/-1;width:100%;max-width:140px;gap:4px}.submission-name:has(.student-progress){padding-block:6px;row-gap:1px}}
+
+
+.student-progress>span{min-width:3.25em;text-align:right;font-variant-numeric:tabular-nums}

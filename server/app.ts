@@ -1,3 +1,4 @@
+import {checkWord,wordPages} from './word.js';
 import express, { type ErrorRequestHandler } from 'express';
 import multer from 'multer';
 import { z, ZodError } from 'zod';
@@ -127,19 +128,56 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
     const name=normalizeFilename(file.originalname);
     const duplicate=store.all<StoredFile>('files').find(f=>f.assignmentId===a.id&&f.kind===kind&&f.name===name);
     if(duplicate && req.body.duplicate!=='keep')fail(409,'同名文件已存在。可跳过，或选择作为新提交保留两份（原记录不会覆盖）。');
-    let info:Awaited<ReturnType<typeof inspectFile>>;
-    try {info=await inspectFile(file.buffer,name,kind==='student');}catch(e){fail(400,e instanceof Error?e.message:'文件无法读取');}
-    const id=randomUUID();
-    const f:StoredFile={id,assignmentId:a.id,kind,name,diskName:id+info.ext,mime:info.mime,size:file.size,pages:info.pages,text:info.text,warning:info.warning,createdAt:now(),referenceLayout:info.referenceLayout};
-    const path=join(store.uploads,f.diskName);await writeFile(path,file.buffer,{flag:'wx'});
-    try {store.transaction(()=>{store.put('files',f);if(kind==='student')store.put('submissions',{id:randomUUID(),assignmentId:a.id,fileId:id,...inferIdentity(name),status:'uploaded',grade:null,review:null,manualReport:'',reportBase:'',error:'',revision:0,updatedAt:now()} satisfies Submission);});}
-    catch(e){await unlink(path);throw e;}
+    const id=randomUUID()
+    const ext=kind!=='student'&&/\.docx?$/i.test(name)?(/\.doc$/i.test(name)?'.doc':'.docx'):null
+    let f:StoredFile
+    if(ext){
+      const path=join(store.uploads,id+ext)
+      try{checkWord(file.buffer,ext)}catch(e){fail(400,e instanceof Error?e.message:'Word 文档格式有误。')}
+      await writeFile(path,file.buffer,{flag:'wx'})
+      try{
+        const pages=await wordPages(store.uploads,id,ext,name)
+        f={id,assignmentId:a.id,kind,name,createdAt:now(),...pages}
+      }catch(e){
+        const message=e instanceof Error?e.message:'无法生成参考页。'
+        const preview=ext==='.docx'?await inspectFile(file.buffer,name,false).catch(()=>null):null
+        if(!preview){await unlink(path);return fail(400,message)}
+        f={id,assignmentId:a.id,kind,name,diskName:id+ext,mime:preview.mime,size:file.size,pages:null,text:preview.text,warning:message,createdAt:now()}
+      }
+    }else{
+      let info:Awaited<ReturnType<typeof inspectFile>>
+      try{info=await inspectFile(file.buffer,name,kind==='student')}catch(e){return fail(400,e instanceof Error?e.message:'文件无法读取')}
+      f={id,assignmentId:a.id,kind,name,diskName:id+info.ext,mime:info.mime,size:file.size,pages:info.pages,text:info.text,warning:info.warning,createdAt:now(),referenceLayout:info.referenceLayout}
+      await writeFile(join(store.uploads,f.diskName),file.buffer,{flag:'wx'})
+    }
+    try {if(assignment(a.id).archived)fail(409,'作业已经归档。');store.transaction(()=>{store.put('files',f);if(kind==='student')store.put('submissions',{id:randomUUID(),assignmentId:a.id,fileId:id,...inferIdentity(name),status:'uploaded',grade:null,review:null,manualReport:'',reportBase:'',error:'',revision:0,updatedAt:now()} satisfies Submission);});}
+    catch(e){await removeFiles([f]);throw e;}
     res.status(201).json(f);
   });
+  app.post('/api/files/:id/word-pages',async(req,res)=>{
+    const f=store.get<StoredFile>('files',req.params.id)??fail(404,'文件不存在')
+    if(f.kind==='student'||f.diskName!==f.id+'.docx'||assignment(f.assignmentId).archived)fail(400,'请先选择未归档作业中的 Word 文件。')
+    const bytes=await readFile(join(store.uploads,f.diskName))
+    let pages:Awaited<ReturnType<typeof wordPages>>
+    try{checkWord(bytes,'.docx');pages=await wordPages(store.uploads,f.id,'.docx',f.name)}
+    catch(e){return fail(400,e instanceof Error?e.message:'无法转换 Word 文件。')}
+    try{
+      const current=store.get<StoredFile>('files',f.id)
+      if(!current||current.diskName!==f.diskName||assignment(f.assignmentId).archived)fail(409,'参考材料已发生变化，请刷新页面。')
+      const updated={...current,...pages}
+      store.put('files',updated);res.json(updated)
+    }catch(e){await unlink(join(store.uploads,pages.diskName));throw e}
+  })
+  app.get('/api/files/:id/original',(req,res)=>{
+    const f=store.get<StoredFile>('files',req.params.id)??fail(404,'文件不存在')
+    const doc=f.wordOriginal
+    if(!doc||!/^[a-f0-9-]+\.docx?$/.test(doc))return fail(404,'找不到 Word 原文件。')
+    res.download(resolve(store.uploads,doc),f.name)
+  })
   app.get('/api/files/:id/content',(req,res)=>{
     const f=store.get<StoredFile>('files',req.params.id)??fail(404,'文件不存在');
     if(!/^[a-f0-9-]+\.(pdf|docx)$/.test(f.diskName))fail(400,'无效文件路径');
-    res.setHeader('Content-Type',f.mime);res.setHeader('Content-Disposition',`${f.mime==='application/pdf'?'inline':'attachment'}; filename="document${f.mime==='application/pdf'?'.pdf':'.docx'}"; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    res.setHeader('Content-Type',f.mime);res.setHeader('Content-Disposition',`${f.mime==='application/pdf'?'inline':'attachment'}; filename="document${f.mime==='application/pdf'?'.pdf':'.docx'}"; filename*=UTF-8''${encodeURIComponent(f.wordOriginal?f.name.replace(/\.docx?$/i,".pdf"):f.name)}`);
     res.sendFile(resolve(store.uploads,f.diskName));
   });
   app.delete('/api/files/:id',async(req,res)=>{const f=store.get<StoredFile>('files',req.params.id)??fail(404,'文件不存在');const s=store.all<Submission>('submissions').find(s=>s.fileId===f.id);if(s)busy(s);store.delete('files',f.id);await removeFiles([f]);res.json({ok:true});});
@@ -227,7 +265,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
     const submissions=store.all<Submission>('submissions').filter(s=>s.assignmentId===a.id);
     res.setHeader('Content-Disposition',"attachment; filename=grades.csv");res.type('text/csv').send(gradesCsv(submissions));
   });
-  async function removeFiles(files:StoredFile[]) {for(const f of files){try {await unlink(join(store.uploads,f.diskName));}catch(e){if(!(e instanceof Error && 'code'in e && e.code==='ENOENT'))console.error('清理已删除文件失败，请检查 data/uploads 目录权限。');}}}
+  async function removeFiles(files:StoredFile[]) {for(const f of files)for(const name of [f.diskName,f.wordOriginal]){if(!name||!/^[a-f0-9-]+\.(pdf|docx?)$/.test(name))continue;try {await unlink(join(store.uploads,name));}catch(e){if(!(e instanceof Error && 'code'in e && e.code==='ENOENT'))console.error('清理已删除文件失败，请检查 data/uploads 目录权限。');}}}
   const handler:ErrorRequestHandler=(error:unknown,_req,res,_next)=>{
     if(error instanceof AiError)return void res.status(400).json({error:error.message,code:error.code});
     if(error instanceof ZodError)return void res.status(400).json({error:error.issues.map(e=>e.message).join('；')});

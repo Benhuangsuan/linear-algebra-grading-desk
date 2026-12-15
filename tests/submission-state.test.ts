@@ -10,7 +10,7 @@ function submission(id='A',provider?:Grade['provider']):Submission{return {id,as
 test('未批改与待确认分开：Mock/人工占位、正式人工、两个视觉服务和旧确认记录',()=>{
   assert.equal(isUngraded(submission()),true);
   const mock=submission('B','mock');assert.equal(isUngraded(mock),true); // Numeric demo score is insufficient.
-  for(const provider of ['deepseek','qwen'] as const){const s=submission('A',provider);assert.equal(s.status,'review');assert.equal(isUngraded(s),false);assert.equal(hasFormalResult(s),true);assert.match(aiSelectionReason(s),/正式批改/);assert.equal(aiSelectionReason(s,true),'');
+  for(const provider of ['deepseek','qwen'] as const){const s=submission('A',provider);assert.equal(s.status,'review');assert.equal(isUngraded(s),false);assert.equal(hasFormalResult(s),true);assert.match(aiSelectionReason(s),/已有正式结果/);assert.equal(aiSelectionReason(s,true),'');
     const uncertain={...s,grade:{...s.grade!,rows:[{...row,recognition:'uncertain' as const,verdict:'uncertain' as const,deduction:null}]}};assert.equal(isUngraded(uncertain),false);
   }
   const manual=submission('D','manual');manual.grade!.rows=[{...row,recognition:'uncertain',verdict:'uncertain',deduction:null}];assert.equal(isUngraded(manual),true);
@@ -24,7 +24,7 @@ test('等待/处理中及暂停占位不可再选，失败/取消无结果可重
   for(const provider of [undefined,'mock'] as const){const failed={...submission('F',provider),status:'failed' as const,error:'fixture failure'};assert.equal(isUngraded(failed),true);assert.equal(aiSelectionReason(failed),'');}
   assert.equal(isUngraded({...submission('F','deepseek'),status:'failed'}),false);
   assert.equal(aiSelectionReason({...submission(),status:'uploaded'}),''); // Cancelled/unstarted task is not permanently locked.
-  assert.match(aiSelectionReason({...submission(),status:'confirmed'},true),/重开/);
+  assert.match(aiSelectionReason({...submission(),status:'confirmed'},true),/重新审核/);
   assert.match(aiSelectionReason(undefined),/删除/);
 });
 test('选择状态调和只剔无效项，立即统一勾选与人数；保留其他目标且不自动重新加入',()=>{

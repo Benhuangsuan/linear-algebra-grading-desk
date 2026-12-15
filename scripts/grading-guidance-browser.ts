@@ -10,7 +10,7 @@ const executablePath=process.env.BROWSER_PATH??['C:/Program Files/Google/Chrome/
 try {
   await h.upload('student','SyntheticBeta.pdf');
   h.runtime.app.use(express.static(resolve('dist')));
-  const browser=await chromium.launch({executablePath,headless:true});
+  const browser=await chromium.launch({downloadsPath:process.cwd(),executablePath,headless:true});
   try {
     const page=await browser.newPage({viewport:{width:1280,height:900}});
     const errors:string[]=[];
@@ -20,7 +20,7 @@ try {
     const assignmentUrl=courseUrl+'&assignment='+h.assignment.id;
     const modal=page.getByRole('dialog');
     const start=modal.getByRole('button',{name:'开始 AI 批改',exact:true});
-    const risk=modal.getByLabel(/我已了解，跳过快速检查/);
+    const risk=modal.getByLabel(/我选择跳过快速检查/);
     const courseNote='接受等价证明';
     const assignmentNote='本次核对非零条件';
     const regradeNote='本次请复核第二题的逻辑';
@@ -30,8 +30,8 @@ try {
     };
     const authorize=async()=>{
       await modal.getByLabel('已核对本次计分题目与扣分规则').check();
-      await modal.getByLabel('学生与参考 PDF 页面已去除姓名、学号等身份信息').check();
-      await modal.getByLabel('同意将本次页面图像、参考材料及规则发送给所选服务，可能产生费用').check();
+      await modal.getByLabel('我已从学生作业和参考材料的 PDF 中去除姓名、学号等身份信息').check();
+      await modal.getByLabel('我同意将所选作业的页面图片、参考材料和评分规则发送给所选 AI 服务，并承担可能产生的费用').check();
     };
     await page.goto(courseUrl);
     await expect(page).toHaveTitle('线代作业批改平台 '+APP_VERSION);
@@ -42,21 +42,21 @@ try {
     await page.reload();await courseSettings();
     await expect(modal.getByLabel('AI 批改说明（本课程通用）')).toHaveValue(courseNote);
     await page.goto(assignmentUrl+'&tab=settings');
-    await expect(page.getByText('（AI批改前会阅读该说明）',{exact:true})).toBeVisible();
+    await expect(page.getByText('（AI 会在批改这次作业前阅读）',{exact:true})).toBeVisible();
     await page.getByLabel('本次作业补充说明').fill(assignmentNote);
     await page.getByRole('button',{name:/^保存设置/}).click();
     await expect(page.getByText('已保存到本机。',{exact:true})).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('本次作业补充说明')).toHaveValue(assignmentNote);
     await page.goto(assignmentUrl);
-    await page.getByRole('button',{name:'选择当前可批改项'}).click();
-    await page.getByRole('button',{name:'AI 批改已选（2）',exact:true}).click();
+    await page.getByRole('checkbox',{name:'全选当前列表中可用 AI 批改的作业'}).click();
+    await page.getByRole('button',{name:'AI 批改（2）',exact:true}).click();
     await expect(risk).not.toBeChecked();
     await authorize();await expect(start).toBeDisabled();
     await risk.check();await expect(start).toBeEnabled();
     await risk.uncheck();await expect(start).toBeDisabled();
     await risk.check();
-    await modal.getByRole('button',{name:'移出本次',exact:true}).last().click();
+    await modal.getByRole('button',{name:'从本次名单移除',exact:true}).last().click();
     await expect(risk).not.toBeChecked();
     await authorize();await expect(start).toBeDisabled();
     await risk.check();await start.click();await h.wait();
@@ -70,7 +70,7 @@ try {
       await page.getByRole('button',{name:'重新 AI 批改…',exact:true}).click();
     };
     await openRegrade();
-    const note=modal.getByLabel('本次重改说明（选填）');
+    const note=modal.getByLabel('这次希望 AI 重点检查什么？（选填）');
     await note.fill(regradeNote);
     await authorize();await risk.check();await start.click();await h.wait();
     expect(h.seen).toHaveLength(2);

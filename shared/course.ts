@@ -11,7 +11,7 @@ export function courseConfig(questions:Question[]=[]):Config {return {...blankCo
 export function materialQuestion(q:Question,text:string):Question {
   const all=allQuestionsGraded(text),mixed=/奇数题[^。\n]*(?:完成)[^。\n]*偶数题[^。\n]*批改/.test(text);
   const evidence=all?'原文要求所有题目均需批改':mixed&&!q.group&&/^\d+$/.test(q.number)?'原文要求奇数题仅检查完成、偶数题批改':q.notes.includes('材料仅列出了题号')?'原文仅完成题号列表，无参考解':'';
-  if(!evidence){const hasAnswer=!!q.answer.trim()||!!q.children?.some(c=>c.answer?.trim());if(hasAnswer&&(q.parseMethod==='color'||/偶数题答案|参考解|参考答案/.test(text)))return courseQuestion({...q,type:'graded',classificationEvidence:'原材料提供本题参考解，用于核对正确性',typeConfirmed:true});return {...q,typeConfirmed:false,parseWarning:'检查方式没有可靠依据，请在调整题目中核对并确认。'};}
+  if(!evidence){const hasAnswer=!!q.answer.trim()||!!q.children?.some(c=>c.answer?.trim());if(hasAnswer&&(q.parseMethod==='color'||/偶数题答案|参考解|参考答案/.test(text)))return courseQuestion({...q,type:'graded',classificationEvidence:'原材料提供本题参考解，用于核对正确性',typeConfirmed:true});return {...q,typeConfirmed:false,parseWarning:'无法确定这道题是只检查完成情况，还是要批改对错。请打开“调整题目”核对。'};}
   const type=all?'graded':mixed&&/^\d+$/.test(q.number)?Number(q.number)%2?'completion_only':'graded':'completion_only';
   return courseQuestion({...q,type,classificationEvidence:evidence,typeConfirmed:true});
 }

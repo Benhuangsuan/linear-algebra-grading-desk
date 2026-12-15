@@ -33,14 +33,14 @@ export function aiActionBlockers(input:{assignment:Assignment;files:StoredFile[]
   if(!x.ids.length)reasons.push({code:'selection',message:'尚未选择学生作业，请返回列表勾选需要批改的学生。'});
   const invalid=x.ids.map(id=>aiSelectionReason(x.submissions.find(s=>s.id===id),x.regrade)).filter(Boolean);
   if(invalid.length)reasons.push({code:'selection',message:'所选作业暂不可批改：'+[...new Set(invalid)].join('；')+'。请返回列表核对。'});
-  if(x.batches.some(b=>['running','paused'].includes(b.status)&&b.items.some(i=>x.ids.includes(i.submissionId)&&['queued','processing'].includes(i.state))))reasons.push({code:'queue',message:'所选作业已有未结束的批次，请在“批次与费用”继续或取消原批次，不要重复发起。'});
+  if(x.batches.some(b=>['running','paused'].includes(b.status)&&b.items.some(i=>x.ids.includes(i.submissionId)&&['queued','processing'].includes(i.state))))reasons.push({code:'queue',message:'所选作业还有批改任务未结束。请打开“批次与费用”，继续或取消原任务。'});
   reasons.push(...gradingBlockers(x.assignment,x.files));
   if(!x.provider)reasons.push({code:'service',message:'正在读取 AI 配置；若长时间没有结果，请检查本地服务并重新打开窗口。'});
   else{
     if(!x.provider.configured)reasons.push({code:'service',message:'尚未配置所选 AI 服务的密钥，请按“如何启用 AI”配置后重启本地服务。也可以使用人工评分。'});
     if(!x.provider.enabled)reasons.push({code:'service',message:'尚未允许付费调用，请按“如何启用 AI”开启后重启本地服务。人工评分不受影响。'});
   }
-  if(!Number.isFinite(x.per)||x.per<=0||x.per>20||!Number.isFinite(x.total)||x.total<=0||x.total>200)reasons.push({code:'budget',message:'请填写有效预算：每份大于 0 且不超过 20 元，本批大于 0 且不超过 200 元。'});
-  if(!x.unitsConfirmed||!x.deidentified||!x.consent)reasons.push({code:'consent',message:'请先核对计分题目、处理页面中的姓名和学号，并逐项确认下方三项授权；勾选不会自动调用 AI。'});
+  if(!Number.isFinite(x.per)||x.per<=0||x.per>20||!Number.isFinite(x.total)||x.total<=0||x.total>200)reasons.push({code:'budget',message:'每份作业的预算不能超过 20 元，整批不能超过 200 元。两项都必须大于 0 元。'});
+  if(!x.unitsConfirmed||!x.deidentified||!x.consent)reasons.push({code:'consent',message:'请核对题目和扣分规则，确认已去掉文件里的姓名、学号等信息，再逐项勾选确认。勾选本身不会调用 AI。'});
   return reasons;
 }

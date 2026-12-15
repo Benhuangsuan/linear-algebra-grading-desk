@@ -25,7 +25,7 @@ export function extractChildren(text:string,kind:Question['kind']='solution'):Qu
     const lines=sourceText.split('\n').map(l=>l.trim()).filter(Boolean);
     const boundary=lines.map((line,index)=>index>0&&/^(?:(?:参考(?:答案|解)|答案|解答|判断)\s*[:：]\s*)?(?:对|错|正确|错误|是|否|True|False|T|F|[√×✓✗])(?:[，,。.:：、]|$)/i.test(line)?index:-1).filter(i=>i>=0);
     if(boundary.length===1){const at=boundary[0];return {...child,prompt:lines.slice(0,at).join('\n'),answer:lines.slice(at).join('\n'),sourceText};}
-    return {...child,prompt:'',answer:'',sourceText,parseWarning:'未能可靠分离命题与参考判断，请对照原始片段和 PDF 手工编辑、核对。'};
+    return {...child,prompt:'',answer:'',sourceText,parseWarning:'没能准确区分判断题的各条说法和答案。请对照 PDF 检查并修改。'};
   });
 }
 export function childContentKey(q:Question,label:string){return JSON.stringify([questionKey(q),label]);}

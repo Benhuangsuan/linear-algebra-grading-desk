@@ -15,10 +15,10 @@ export function isUngraded(s:Submission):boolean {
 }
 export function aiSelectionReason(s:Submission|undefined,regrade=false):string {
   if(!s)return '提交已删除';
-  if(s.status==='confirmed')return '成绩已确认，需先重开审核';
+  if(s.status==='confirmed')return '成绩已确认。要修改，请点击分数重新审核';
   if(s.status==='queued')return '已进入队列';
   if(s.status==='processing')return '正在批改';
-  if(!regrade&&hasFormalResult(s))return '已有正式批改结果，需要重批请使用「重新 AI 批改」';
+  if(!regrade&&hasFormalResult(s))return '已有正式结果。如需重批，请在这份作业的更多操作中选择“重新 AI 批改”';
   return '';
 }
 export type RemovedSelection={id:string;name:string;reason:string};

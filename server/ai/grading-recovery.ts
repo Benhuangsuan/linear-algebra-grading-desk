@@ -27,7 +27,7 @@ export function estimatePlan(store:Store,c:ProviderConfig,config:Config,plan:Gra
   return {estimatedCny:priorCny+extraction+config.questions.length*cost(priceFor(c,0),input,c.maxOutput),priorCny,reused};
 }
 type Invoke=(messages:Message[],partId:string,purpose:'page_extract'|'grade',pages:number,retain:(result:Part)=>void)=>Promise<Part>;
-export async function gradeBatches(store:Store,c:ProviderConfig,config:Config,references:References,plan:GradingPlan,run:GradingRun,submissionId:string,studentPages:number,invoke:Invoke):Promise<Grade>{
+export async function gradeBatches(store:Store,c:ProviderConfig,config:Config,references:References,plan:GradingPlan,run:GradingRun,submissionId:string,studentPages:number,invoke:Invoke,accepted?:(rows:Grade['rows'])=>void):Promise<Grade>{
   const evidence:Evidence[]=[];
   const take=async(messages:Message[],id:string,purpose:'page_extract'|'grade',pages:number)=>{
     const existing=validPart(store,run,id);if(existing)return existing;
@@ -43,7 +43,7 @@ export async function gradeBatches(store:Store,c:ProviderConfig,config:Config,re
   if(evidence.length!==plan.views.length||new Set(evidence.map(e=>e.id)).size!==plan.views.length)throw new AiError('evidence_coverage','全部原页尚未覆盖，不能评分或判漏做');
   const groups=finalGroups(c,config,references,plan,evidence,submissionId),rows:Grade['rows']=[];let model=c.model;
   for(const group of groups){let result:Part|undefined;
-    try{result=await take(group.messages,group.id,'grade',studentPages);model=result.model;const parsed=validateVision(result.content,group.config,studentPages);if(parsed.zoomRequests.length)throw new AiError('evidence_format','汇总评分仍需查看原稿，请人工核对；没有追加付费放大');rows.push(...parsed.rows);accept(result);}
+    try{result=await take(group.messages,group.id,'grade',studentPages);model=result.model;const parsed=validateVision(result.content,group.config,studentPages);if(parsed.zoomRequests.length)throw new AiError('evidence_format','汇总评分仍需查看原稿，请人工核对；没有追加付费放大');rows.push(...parsed.rows);accept(result);accepted?.(parsed.rows);}
     catch(e){if(result)reject(result,e);throw e;}
   }
   const unclear=evidence.some(e=>e.unclear);

@@ -43,7 +43,7 @@ export async function inspectFile(buffer:Buffer,name:string,student:boolean) {
     return {ext:'.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pages:null,text,
       warning:`DOCX 文本预览仅供核对题号，不能替代原文。${math?'检测到原生数学公式/矩阵，文本提取可能遗漏。':''}${images?'文档含图片，文本预览不包含图片。':''}请用 Word 导出 PDF 后一并上传，以完整预览数学排版。`};
   }
-  throw new Error(student?'学生提交仅接受 PDF':'参考材料仅接受 PDF 或 DOCX');
+  throw new Error(student?'学生提交仅接受 PDF':'参考材料支持 PDF、DOC 和 DOCX 文件。');
 }
 export function normalizeFilename(name:string) {
   const decoded=Buffer.from(name,'latin1').toString('utf8');
