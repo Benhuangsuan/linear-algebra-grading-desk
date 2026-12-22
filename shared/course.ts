@@ -4,6 +4,7 @@ import {questionHeading,supplementNotes,sectionHeading,questionGroup,allQuestion
 
 export {DEFAULT_COURSE_PRINCIPLES as COURSE_PRINCIPLES} from './reference.js';
 export function courseQuestion(q:Question):Question {
+  if(q.optionalFeedback)return q;
   const only=q.classificationEvidence?q.type==='completion_only':!q.allGraded&&/^\d+$/.test(q.number)&&Number(q.number)%2===1;
   return {...q,type:only?'completion_only':'graded',required:true,maxPoints:null,missingPenalty:.2,errorPenalty:only?0:.1,partialCredit:only?'有实质作答即算完成。':'判断题判断正确即给分；解答题接受正确的不同解法。'};
 }

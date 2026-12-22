@@ -1,3 +1,4 @@
+import {QuestionDesk} from './QuestionDesk';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Layers, ArrowLeft, ChevronDown, Settings2, NotebookPen, LayoutGrid, BookOpen, Plus, ChevronRight, HelpCircle, FolderOpen } from 'lucide-react';
@@ -12,10 +13,10 @@ import './styles.css';
 import {APP_VERSION} from '../shared/version';
 
 const initial=new URLSearchParams(window.location.search);
-type Tab='students'|'settings';
+type Tab='students'|'questions'|'settings';
 const warm=document.documentElement.dataset.theme==="warm";function App(){
   const [state,setState]=useState<State|null>(null);const [courseId,setCourseId]=useState(initial.get('course')??'');
-  const [assignmentId,setAssignmentId]=useState(initial.get('assignment')??'');const [tab,setTab]=useState<Tab>(initial.get('tab')==='settings'?'settings':'students');
+  const [assignmentId,setAssignmentId]=useState(initial.get('assignment')??'');const [tab,setTab]=useState<Tab>(initial.get('tab')==='questions'?'questions':initial.get('tab')==='settings'?'settings':'students');
   const [error,setError]=useState('');const [dirty,setDirty]=useState(false);const [help,setHelp]=useState(false);
   const [courseModal,setCourseModal]=useState<Course|'new'|null>(null);const [newAssignment,setNewAssignment]=useState(false);const [showArchived,setShowArchived]=useState(false);
   useBeforeUnload(dirty);
@@ -53,8 +54,8 @@ const warm=document.documentElement.dataset.theme==="warm";function App(){
 <div className="meter">{ss.length?<><progress aria-label="确认进度" value={n} max={ss.length}/><span>{n} / {ss.length}</span></>:<span>待上传</span>}</div><ActionMenu label={`作业操作 ${a.title}`}><button onClick={()=>{open(a);setTab('settings');}}>编辑设置</button><button onClick={()=>void archive(a)}>{a.archived?'取消归档':'归档作业'}</button><button className="danger-text" onClick={()=>void removeAssignment(a)}>删除作业</button></ActionMenu></div>;})}
           {!assignments.filter(a=>showArchived||!a.archived).length&&<div className="list-empty">还没有作业，点击「新建作业」开始。</div>}
         </div>
-      </div>:<><div className="assignment-header"><div className="page-heading"><button className="back" title="返回课程作业" aria-label="返回课程作业" onClick={()=>navigate(()=>setAssignmentId(''))}><ArrowLeft size={21}/></button><div><h1>{assignment.title}</h1></div><button className="settingsLink" onClick={()=>navigate(()=>setTab(tab==='students'?'settings':'students'))}>{tab==='students'?<><Settings2 size={17}/>作业设置</>:'返回学生作业'}</button><ActionMenu label="当前作业操作"><button onClick={()=>navigate(()=>void archive(assignment))}>{assignment.archived?'取消归档':'归档作业'}</button><button className="danger-text" onClick={()=>navigate(()=>void removeAssignment(assignment))}>删除作业</button></ActionMenu></div></div>
-        <div className="content assignment-content">{assignment.archived&&<Notice>作业已归档。需要继续批改时，请先取消归档。</Notice>}{tab==='students'?<ReviewWorkspace key={assignment.id} assignment={assignment} courseGuidance={course.aiGradingInstructions??''} submissions={submissions} files={files} onRefresh={refresh} onDirty={setDirty} mockEnabled={!!state?.mockEnabled} onSetup={()=>navigate(()=>setTab('settings'))}/>:<ConfigEditor key={`${assignment.id}:${assignment.version}`} assignment={assignment} files={files} onSaved={refresh} onDirty={setDirty}/>}</div>
+      </div>:<><div className="assignment-header"><div className="page-heading"><button className="back" title="返回课程作业" aria-label="返回课程作业" onClick={()=>navigate(()=>setAssignmentId(''))}><ArrowLeft size={21}/></button><div><h1>{assignment.title}</h1></div>{tab!=='settings'&&<button className="settingsLink qd-link" onClick={()=>navigate(()=>setTab(tab==='questions'?'students':'questions'))}><Layers size={17}/>{tab==='questions'?'返回学生作业':'按题复核'}</button>}<button className="settingsLink" onClick={()=>navigate(()=>setTab(tab==='settings'?'students':'settings'))}>{tab!=='settings'?<><Settings2 size={17}/>作业设置</>:'返回学生作业'}</button><ActionMenu label="当前作业操作"><button onClick={()=>navigate(()=>void archive(assignment))}>{assignment.archived?'取消归档':'归档作业'}</button><button className="danger-text" onClick={()=>navigate(()=>void removeAssignment(assignment))}>删除作业</button></ActionMenu></div></div>
+        <div className="content assignment-content">{assignment.archived&&<Notice>作业已归档。需要继续批改时，请先取消归档。</Notice>}{tab==='questions'?<QuestionDesk key={assignment.id} assignment={assignment} submissions={submissions} files={files} onRefresh={refresh}/>:tab==='students'?<ReviewWorkspace key={assignment.id} assignment={assignment} courseGuidance={course.aiGradingInstructions??''} submissions={submissions} files={files} onRefresh={refresh} onDirty={setDirty} mockEnabled={!!state?.mockEnabled} onSetup={()=>navigate(()=>setTab('settings'))}/>:<ConfigEditor key={`${assignment.id}:${assignment.version}`} assignment={assignment} files={files} onSaved={refresh} onDirty={setDirty}/>}</div>
       </>}
     </main>
     {courseModal&&<CourseModal course={courseModal} onClose={()=>setCourseModal(null)} onSaved={async id=>{setCourseModal(null);setCourseId(id);setAssignmentId('');await refresh();}}/>}

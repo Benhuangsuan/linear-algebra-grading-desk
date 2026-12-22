@@ -1,3 +1,4 @@
+import {optionalDraft} from '../../shared/optional.js';
 import {budgetReason} from './budget-reason.js';
 import {z} from 'zod';
 import {questionKey} from '../../shared/domain.js';
@@ -196,9 +197,10 @@ export class AiService {
     const bytes=await readFile(join(this.store.uploads,f.diskName));
     const images=(await renderPdf(bytes,join(this.store.dir,'ai-cache'),undefined,{maxEdge:c.id==='deepseek'?4096:8192})).filter(p=>options.pages.includes(p.page));
     if(options.pages.some(n=>!images.some(p=>p.page===n)))throw new AiError('reference_graphic','所选 PDF 页面无法读取，未发送给 AI。请检查原文件。');
-    const messages=referenceMessages(images,options.scope);assertRequestLimits(c,messages);
+    const instructions=options.instructions??assignment.aiGradingInstructions??'';
+    const messages=referenceMessages(images,options.scope,instructions);assertRequestLimits(c,messages);
     const estimatedCny=cost(priceFor(c,0),estimateInput(c,messages),c.maxOutput);
-    const previewToken=hash(JSON.stringify({assignmentId,version:assignment.version,file:hash(bytes),pages:options.pages,scope:options.scope,provider:c.id,model:c.model,price:priceFor(c,0),output:c.maxOutput,per:options.perSubmissionBudget,total:options.totalBudget,prompt:'reference-parser-v1',renderer:RENDER_VERSION}));
+    const previewToken=hash(JSON.stringify({assignmentId,version:assignment.version,file:hash(bytes),pages:options.pages,scope:options.scope,provider:c.id,model:c.model,price:priceFor(c,0),output:c.maxOutput,per:options.perSubmissionBudget,total:options.totalBudget,instructions,prompt:'reference-parser-v2',renderer:RENDER_VERSION}));
     return {options,c,messages,assignment,estimatedCny,previewToken,imageCount:images.length};
   }
   async referencePreview(assignmentId:string,body:unknown){
@@ -217,7 +219,8 @@ export class AiService {
       try{config=referenceCandidate(result.content,p.options.fileId,p.options.pages,p.options.scope,this.store.get<StoredFile>('files',p.options.fileId));}
       catch(e){const call=this.store.get<AiCall>('ai_calls',result.callId)!;this.store.putAi('ai_calls',{...call,status:'failed',error:'reference_format',diagnostic:{...call.diagnostic,...(e instanceof AiError?e.diagnostic:{}),stage:'validation',validation:'rejected'}});throw e;}
       if(this.store.get<Assignment>('assignments',assignmentId)?.version!==p.assignment.version||!this.store.get<StoredFile>('files',p.options.fileId))throw new AiError('version','辅助整理期间规则或参考文件已变化；调用费用已保留，未覆盖任何配置，请刷新后人工检查');
-      return {config,callId:result.callId,warnings:['整理结果尚未加入题目清单，已保存的题目和成绩没有改变。请对照所选 PDF 页面检查，再决定添加或更新哪些内容，最后保存设置。']};
+      const draft=optionalDraft(config,p.options.instructions??p.assignment.aiGradingInstructions);
+      return {config:draft.config,callId:result.callId,warnings:[...draft.warnings,'整理结果尚未加入题目清单，已保存的题目和成绩没有改变。请对照所选 PDF 页面检查，再决定添加或更新哪些内容，最后保存设置。']};
     }finally{this.referenceParsing=false;}
   }
   private async prepareReferenceBatch(assignmentId:string,body:unknown){
@@ -237,7 +240,7 @@ export class AiService {
       if(!c.key||!c.enabled)this.requireConfig(options.provider);
       if(personalInformation(f.text))throw new AiError('privacy','参考材料中检测到疑似姓名、学号或联系方式，请先处理个人信息后重新上传；未发送给AI。');
       const images=await renderPdf(await readFile(join(this.store.uploads,f.diskName)),join(this.store.dir,'ai-cache'),undefined,{maxEdge:c.id==='deepseek'?4096:8192});
-      for(let start=1;start<=f.pages!;start+=3){const pages=Array.from({length:Math.min(4,f.pages!-start+1)},(_,i)=>start+i);if(!pages.every(p=>covered.includes(p))){if(pages.some(n=>!images.some(p=>p.page===n)))throw new AiError('reference','PDF有页面无法完整读取，未发送请求。');const messages=referenceBatchMessages(f,pages,images.filter(p=>pages.includes(p.page)),initial.get(id)?.questions??[]);assertRequestLimits(c,messages);plans.push({file:f,fileHash,pages,messages,estimatedCny:cost(priceFor(c,0),estimateInput(c,messages),c.maxOutput)});}if(pages.at(-1)===f.pages)break;}
+      for(let start=1;start<=f.pages!;start+=3){const pages=Array.from({length:Math.min(4,f.pages!-start+1)},(_,i)=>start+i);if(!pages.every(p=>covered.includes(p))){if(pages.some(n=>!images.some(p=>p.page===n)))throw new AiError('reference','PDF有页面无法完整读取，未发送请求。');const messages=referenceBatchMessages(f,pages,images.filter(p=>pages.includes(p.page)),initial.get(id)?.questions??[],options.instructions??a.aiGradingInstructions??'');assertRequestLimits(c,messages);plans.push({file:f,fileHash,pages,messages,estimatedCny:cost(priceFor(c,0),estimateInput(c,messages),c.maxOutput)});}if(pages.at(-1)===f.pages)break;}
     }
     const countConfig={...c,maxOutput:8192}
     const countPlans=options.countQuestions?plans.map(plan=>{
@@ -246,7 +249,7 @@ export class AiService {
       return {...plan,messages,estimatedCny:cost(priceFor(countConfig,input),input,countConfig.maxOutput)}
     }):[]
     const estimatedCny=Math.ceil([...plans,...countPlans].reduce((n,p)=>n+p.estimatedCny,0)*1e6)/1e6;
-    const previewToken=hash(JSON.stringify({assignmentId,version:a.version,config:a.config,bindings,options:{...options,consent:undefined,previewToken:undefined,repeatConfirmed:undefined},model:c.model,price:priceFor(c,0),output:c.maxOutput,prompt:REFERENCE_PROMPT_VERSION,renderer:RENDER_VERSION,repeats}));
+    const previewToken=hash(JSON.stringify({assignmentId,version:a.version,config:a.config,bindings,instructions:options.instructions??a.aiGradingInstructions??'',options:{...options,consent:undefined,previewToken:undefined,repeatConfirmed:undefined},model:c.model,price:priceFor(c,0),output:c.maxOutput,prompt:REFERENCE_PROMPT_VERSION,renderer:RENDER_VERSION,repeats}));
     return {options,c,a,plans,countConfig,countPlans,estimatedCny,previewToken,reuse,initial,repeats,aliases};
   }
   async referenceBatchPreview(assignmentId:string,body:unknown){
@@ -311,7 +314,9 @@ export class AiService {
       }
       for(const [alias,owner] of p.aliases){const original=task.files.find(f=>f.id===owner);if(!original?.resultId)throw new AiError('reference','同内容文件的来源结果尚未完成。');const reused=(await this.referenceLibrary.selected(task.assignmentId,{fileId:alias,resultId:original.resultId})).result;byFile.set(alias,reused.questions);const progress=task.files.find(f=>f.id===alias)!;progress.status='completed';progress.processedPages=Array.from({length:progress.pages},(_,i)=>i+1);progress.resultId=original.resultId;progress.fileHash=reused.fileHash;}
       draft();if(this.store.get<Assignment>('assignments',task.assignmentId)?.version!==task.version||task.files.some(f=>!this.store.get<StoredFile>('files',f.id)))throw new AiError('version','识别期间规则或文件变化，已完成文件仍保留，请刷新后核对。');
-      if(task.files.some(f=>f.status!=='completed'))throw new AiError('reference_incomplete','部分文件尚未完成，已完整的文件可分别使用。');task.status='completed';task.warnings=[...task.warnings,'结果按文件保存，采用后仍需点击“保存设置”；人工规则与旧成绩保留。'];
+      if(task.files.some(f=>f.status!=='completed'))throw new AiError('reference_incomplete','部分文件尚未完成，已完整的文件可分别使用。');task.status='completed';
+      const prepared=optionalDraft(task.config,p.options.instructions??p.a.aiGradingInstructions);
+      task.config=prepared.config;task.warnings=[...task.warnings,...prepared.warnings,'结果按文件保存，采用后仍需点击“保存设置”；人工规则与旧成绩保留。'];
     }catch(e){task.status=signal.aborted?'cancelled':'failed';task.error=e instanceof AiError?e.message:'识别未完成，请检查文件和费用；已完成文件仍可使用。';for(const f of task.files)if(f.status==='processing')f.status='failed';}
     finally{this.currentProgress=null;save();this.referenceParsing=false;this.referenceController=undefined;}
   }

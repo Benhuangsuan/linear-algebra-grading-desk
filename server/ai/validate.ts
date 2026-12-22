@@ -16,6 +16,14 @@ export function validateVision(content:string,config:Config,pages:number){
     const error=fact.recognition==='found'&&q.type==='graded'&&fact.verdict!=='correct';
     if(error&&(!fact.reason.trim()||/^(此处)?存在一处错误[。.!！]?$|^回答错误[。.!！]?$/.test(fact.reason.trim())))throw new AiError('format','错误结论缺少可核对的具体原因');
     if(q.type==='completion_only'&&fact.recognition==='found'&&fact.verdict!=='completed')throw new AiError('format','完成性题不得判数学正确性');
+    if(q.optionalFeedback){
+      if(missing)return {...fact,deduction:0,reason:'',reviewReason:'',needsReview:false,reviewed:false};
+      if(error){
+        if(fact.verdict!=='partial'&&fact.verdict!=='incorrect')throw new AiError('format','选做题判定无效');
+        const reviewReason=fact.reviewReason||(!fact.pages.length?'纠错缺少证据页，请核对':'');
+        return {...fact,optionalIssue:fact.verdict,verdict:'correct',teacherNote:fact.reason.trim(),deduction:0,reason:'',reviewReason,needsReview:!!reviewReason,reviewed:false};
+      }
+    }
     const reviewReason=fact.reviewReason||(missing?'请人工核对该漏做单元':unclear?'疑似作答无法可靠辨认':error&&!fact.pages.length?'判错缺少证据页，请核对':'');
     return {...fact,deduction:unclear?null:missing?(q.required?q.missingPenalty:0):q.type==='completion_only'||fact.verdict==='correct'?0:q.errorPenalty,
       reason:missing?'未检索到该单元作答，暂按漏做扣分。':error?fact.reason:'',reviewReason,

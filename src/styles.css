@@ -389,3 +389,15 @@ button:hover,.button:hover,.workspace-toolbar .toolbar .primary:hover,.workspace
 
 
 .student-progress>span{min-width:3.25em;text-align:right;font-variant-numeric:tabular-nums}
+
+.optional-preview{margin:16px 0;padding:14px 18px;background:var(--soft,#faf4ea);border:1px solid var(--line,#eadfce);border-radius:10px;overflow-wrap:anywhere}
+.optional-preview h3,.optional-label{color:var(--accent,#984526)}
+.optional-preview p{margin:6px 0 12px}
+.optional-preview>div{display:flex;gap:10px 24px;flex-wrap:wrap;max-height:180px;overflow:auto}
+.optional-preview .checkbox{margin:0;font-size:15px}
+
+.optional-preview>div+div{margin-top:10px}
+.optional-preview .optional-actions,.optional-skipped>div{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.optional-preview .optional-actions{overflow:visible;max-height:none}
+.optional-preview .optional-actions button{font-size:15px}
+.optional-skipped p{margin:10px 0}

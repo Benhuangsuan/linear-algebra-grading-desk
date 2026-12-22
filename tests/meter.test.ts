@@ -20,6 +20,7 @@ async function harness(long=false){
 import {blankQuestion} from '../shared/domain.js'
 import {uxHarness} from './grading-ux-fixtures.js'
 import {GradeMeter,objects,ReferenceMeter,inventory,parent} from '../server/ai/progress.js'
+import {writeFileSync} from 'node:fs'
 import {setTimeout as waitMs} from 'node:timers/promises'
 function streamJSON(data:unknown){
  const value=JSON.stringify(data)
@@ -81,6 +82,7 @@ test('reference inventory, billed calls, real streamed question updates, clear o
  assert.equal(await h.req('/assignments/'+h.a.id+'/question-progress'),null)
  await Promise.race([events,waitMs(1000)])
  assert.deepEqual([...new Set(live)],[0,1,2,3])
+ writeFileSync('reference-trace.json',JSON.stringify(trace))
  }finally{controller.abort();await h.close()}
 })
 test('student: missing answer returned, uncertain, then correct; final progress hidden',async()=>{
@@ -106,6 +108,7 @@ test('student: missing answer returned, uncertain, then correct; final progress 
  assert.equal(h.submissions()[0].review![0].needsReview,true)
  assert.equal(h.submissions()[0].review![1].deduction,null)
  assert.equal(await h.request('/assignments/'+h.assignment.id+'/question-progress'),null)
+ writeFileSync('student-trace.json',JSON.stringify(trace))
  }finally{await h.close()}
 })
 

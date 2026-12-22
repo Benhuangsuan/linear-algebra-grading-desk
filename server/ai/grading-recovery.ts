@@ -50,6 +50,7 @@ export async function gradeBatches(store:Store,c:ProviderConfig,config:Config,re
   // No incomplete/unreadable region can justify a missing-answer penalty.
   for(const r of rows){
     const located=evidence.filter(e=>!e.blank&&e.keys.includes(r.key)&&plan.views.find(v=>v.id===e.id)?.kind==='student');
+    if(config.questions.some(q=>q.optionalFeedback&&questionKey(q)===r.key)&&!located.length&&(r.recognition==='missing'||r.recognition==='not_found'))continue;
     if((unclear||located.length)&&(r.recognition==='missing'||r.recognition==='not_found')){r.recognition='uncertain';r.verdict='uncertain';r.deduction=null;r.reason='';r.pages=[...new Set(located.map(e=>plan.views.find(v=>v.id===e.id)!.image.page))].sort((a,b)=>a-b);r.reviewReason=located.length?'已找到关联作答，汇总判定与原页证据不一致，请人工核对':'部分原页不清晰，不能判定漏做，请人工核对';}
     r.needsReview=true;r.reviewed=false;r.reviewReason=r.reviewReason||(unclear?'部分原页不清晰，请对照全部原稿复核':'分批识别后已结合全部页面评分，请核对跨页作答与转录内容');
   }

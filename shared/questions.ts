@@ -1,3 +1,4 @@
+import {optionalKey,optionalQuestion} from './optional.js';
 import {DEFAULT_COURSE_PRINCIPLES,ALL_GRADED_PRINCIPLES} from './reference.js';
 import {questionKey,type Question,type QuestionChild,type Config} from './domain.js';
 
@@ -52,6 +53,9 @@ export function reconcileQuestions(previous:Config,candidate:Config,replaceConte
     });const labels=new Set(children.map(c=>c.label));
     return withChildren(parent,[...children,...childrenOf(parsed).filter(c=>!labels.has(c.label))]);
   });
-  const merged=[...questions,...remaining.values()];
+  const merged=[...questions,...remaining.values()].map(q=>{
+    const {optionalEvidence,...clean}=q;
+    return replaceContent.has(optionalKey(q))?optionalQuestion(clean):clean;
+  });
   return {...previous,principles:merged.some(q=>q.allGraded)&&previous.principles===DEFAULT_COURSE_PRINCIPLES?ALL_GRADED_PRINCIPLES:previous.principles,questions:merged,confirmed:false};
 }

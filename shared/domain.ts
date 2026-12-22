@@ -16,6 +16,9 @@ export const questionSchema = z.object({
   classificationEvidence:z.string().max(2000).optional(),typeConfirmed:z.boolean().optional(),sourceExcerpt:z.string().max(4000).optional(),
   part: z.string().trim().max(30).default(''),
   type: z.enum(['completion_only', 'graded']), required: z.boolean(),
+  optionalFeedback:z.boolean().optional(),
+  // Only present in raw reference candidates. Never trusted as a grading rule.
+  optionalEvidence:z.string().max(4000).optional(),
   maxPoints: score.nullable(), missingPenalty: score.nullable(), errorPenalty: score.nullable(),
   partialCredit: z.string().max(4000), notes: z.string().max(4000),
   prompt: z.string().max(20000), answer: z.string().max(20000), disputed: z.boolean(),
@@ -52,6 +55,8 @@ export const configSchema = z.object({
     for (const n of [q.maxPoints, q.missingPenalty, q.errorPenalty]) {
       if (n !== null && n > c.total) ctx.addIssue({ code: 'custom', message: `${key} 的分值不能超过作业总分` });
     }
+    if(q.optionalFeedback&&(q.required||q.type!=='graded'||q.missingPenalty!==0||q.errorPenalty!==0))
+      ctx.addIssue({code:'custom',message:key+' 选做题只能纠错，不能扣分'});
     if (q.type === 'completion_only' && q.errorPenalty !== null && q.errorPenalty !== 0)
       ctx.addIssue({ code: 'custom', message: `${key} 仅检查完成，不可设置正确性扣分` });
     if (c.mode === 'points' && q.maxPoints !== null && [q.missingPenalty, q.errorPenalty].some(n => n !== null && n > q.maxPoints!))
@@ -73,6 +78,7 @@ export const judgmentSchema = z.object({
   pages: z.array(z.number().int().positive()).max(100), needsReview: z.boolean(), reviewed: z.boolean(),
   errorCount: z.number().int().min(1).max(100).optional(),
   reviewReason: z.string().max(1000).optional(),
+  optionalIssue:z.enum(['incorrect','partial']).optional(),
   teacherNote: z.string().trim().max(2000).optional(),
 });
 export type Judgment = z.infer<typeof judgmentSchema>;
@@ -92,11 +98,32 @@ export type State = { courses: Course[]; assignments: Assignment[]; files: Store
 export function questionKey(q: Pick<Question,'section'|'number'|'part'|'group'>) { return `${q.section} / ${q.group?q.group+' ':''}${q.number}${q.part ? ` / ${q.part}` : ''}`; }
 export function blankQuestion(): Question { return { section:'1.1',number:'',part:'',type:'graded',required:true,maxPoints:null,missingPenalty:null,errorPenalty:null,partialCredit:'',notes:'',prompt:'',answer:'',disputed:false }; }
 export function blankConfig(): Config { return { total:10,mode:'deduction',principles:'',questions:[],confirmed:false }; }
+// Keep number-only references editable in the assignment. Derive eligibility from
+// the merged content so that adding a prompt reactivates the item without re-import.
+export function hasGradingMaterial(q:Question){
+  function usable(value?:string){
+    if(!value?.trim())return false;
+    const text=value.normalize('NFKC').replace(/\s+/g,'').replace(/[。:：.]+$/,'');
+    if(!text||/^(?:[-—/]+|无|略|暂无|未提供|未给出|未录入|未列出|待补录|N\/A)$/i.test(text))return false;
+    if(/^(?:材料|原文|原页|参考材料)?(?:仅|只)(?:有|列出|列|给出|提供)?了?题号(?:[,，、]?(?:无|未提供|没有)(?:题干|答案|参考解|参考答案))*$/.test(text))return false;
+    return !/^(?:无|未提供|未给出|未列出|没有)(?:题干|题目|参考答案|答案|参考解)$/.test(text);
+  }
+  const stem=q.prompt.normalize('NFKC').replace(/\s+/g,'').replace(/[.。:：、]+$/,'');
+  const number=q.number.normalize('NFKC').replace(/\s+/g,'');
+  const numberOnly=[number,'第'+number+'题','题目'+number,'题号'+number,questionKey(q).replace(/\s+/g,'')].includes(stem);
+  // A scanned page may mark every exercise as graphic, including bare number lists.
+  return (!numberOnly&&usable(stem))||usable(q.answer)||usable(q.referenceExcerpt)||
+    !!q.children?.some(c=>usable(c.prompt)||usable(c.answer)||usable(c.sourceText));
+}
+export const skippedOptional=(q:Question)=>!!q.optionalFeedback&&!hasGradingMaterial(q);
+export const hasGradingQuestions=(config:Config)=>config.questions.some(q=>!skippedOptional(q));
+
 export function configurationWarnings(c: Config): string[] {
   const warnings:string[]=[];
   if (!c.confirmed) warnings.push('题目清单尚未人工确认');
   if (!c.questions.length) warnings.push('请补录题目清单');
   for (const q of c.questions) {
+    if(skippedOptional(q))continue;
     const key=questionKey(q);
     if (q.required && q.missingPenalty === null) warnings.push(`${key}：请填写漏做扣几分。不扣分请填 0。`);
     if (q.type === 'graded' && q.errorPenalty === null) warnings.push(`${key}：未设置错误扣分`);
@@ -121,6 +148,7 @@ export function validateRows(config: Config, rows: Judgment[], pages: number, co
     if (row.recognition==='found' && ['missing','uncertain'].includes(row.verdict)) errors.push(`${row.key} 判定与识别状态不一致`);
     if (q.type==='graded' && row.recognition==='found' && !['correct','partial','incorrect'].includes(row.verdict)) errors.push(`${row.key} 需要判断对错，请选择评分判定`);
     if (q.type==='completion_only' && row.recognition==='found' && (row.verdict!=='completed' || row.deduction!==0)) errors.push(`${row.key} 只检查是否完成。已找到作答，不能因答错扣分`);
+    if(q.optionalFeedback && row.deduction!==0 && row.deduction!==null)errors.push(row.key+' 选做题不扣分');
     if (!q.required && missing && row.deduction!==0) errors.push(`${row.key} 非必做题不能因漏做扣分`);
     const limit=config.mode==='points' ? q.maxPoints ?? config.total : config.total;
     if (row.deduction!==null && row.deduction>limit) errors.push(`${row.key} 扣分超过上限`);

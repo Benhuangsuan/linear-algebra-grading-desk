@@ -1,7 +1,7 @@
 import {questionKey,type Config} from '../../shared/domain.js';
 import type {PageImage} from './pdf.js';
 import type {Content,Message} from './transport.js';
-export const PROMPT_VERSION='math-grader-2026-11-04-student-reasons-v3';
+export const PROMPT_VERSION='math-grader-2026-11-04-optional-feedback-v4';
 export type GradingGuidance={course?:string;assignment?:string;regrade?:string};
 export const SYSTEM=[
   '核对全部页面后，按大题逐题判定。以 rows 为首个 JSON 字段，每完成一道题就立即输出该题所有单元的完整对象，再处理下一题。不要等整份批完再集中输出。最后输出 zoomRequests。',
@@ -9,6 +9,7 @@ export const SYSTEM=[
   '仔细查看全部学生页，支持跨小节、乱序、一题跨页、多处补充。按小节+题组+题号+命题/独立小题匹配，不能用历史红笔分数或教师批注代替学生最终作答。',
   '同节讲义题与附加题可能重号。学生没写题组时，结合章节、完整题意、图形、作答内容和前后顺序定位，不因缺少题组名称判漏做，也不能仅凭同号把同一份作答用于两题。确实不能区分时用 uncertain 并说明原因，留给人工核对。逐单元 type 是检查方式的准据，不得自行按题号奇偶改写已确认规则。',
   '同一原页的全景、连续分区和局部放大是同一页的不同视图，重叠处只核对一次。证据页码仍为原 PDF 页码，不能把分区序号当页码；全景用于定位，细节结合分区。',
+  'optionalFeedback=true 是已确认的选做题，优先于普通批改原则及补充说明。每个单元仍须返回一行，type 保持 graded。未作答返回 missing 或 not_found，reason、reviewReason 留空，pages 为空。做对按 correct。做错或不完整如实判 incorrect 或 partial，在 reason 写出面向学生的具体纠错建议，不提扣分、不写分值，平台会转成不扣分备注。缺少题干或参考依据且无法可靠判断时用 uncertain 留给老师，不猜测。',
   '仅检查完成 completion_only：可辨认的实质尝试即完成，部分作答、计算错误也不扣正确性分；参考材料仅题号不能编造题干。',
   'graded：核对逻辑与结果，接受等价矩阵变形、不同证明、行变换次序。判断题命题逐个判断，识别 T/F True/False 对/错 正确/错误 √×✓✗，结合划改确定最终选择。',
   '解答题默认整题一个单元；部分回答但不完整按 partial，不按 missing。只有已确认独立小题分开；同单元连锁错误只算一次。',
@@ -21,7 +22,7 @@ export const SYSTEM=[
 ].join('\n');
 function pageLabel(p:PageImage){return '原第 '+p.page+' 页'+(p.overview?' 全景（定位用，细节见该页连续分区）':p.tile?' 连续分区 '+p.tile.index+'/'+p.tile.total+'，原页归一化区域 '+JSON.stringify(p.crop):'');}
 export function messagesFor(config:Config,references:{id:string;sourceFileId?:string;images:PageImage[]}[],student:PageImage[],internalId:string,zoom:PageImage[]=[],guidance?:GradingGuidance):Message[]{
-  const staticContent:Content[]=[{type:'text',text:'已确认规则与扣分单元 JSON：'+JSON.stringify({total:config.total,principles:config.principles,units:config.questions.map(q=>({key:questionKey(q),type:q.type,kind:q.kind??'solution',required:q.required,notes:q.notes,prompt:q.prompt,answer:q.answer,...(q.referenceExcerpt?{unverifiedReferenceExcerpt:q.referenceExcerpt}:{}),partialCredit:q.partialCredit,...(q.parseWarning?{referenceWarning:q.parseWarning}:{}),...(q.referenceSources?.length?{referenceSources:q.referenceSources.map(s=>({referenceId:references.find(r=>r.sourceFileId===s.fileId)?.id??'missing',page:s.page,graphic:s.graphic}))}:{})}))})}];
+  const staticContent:Content[]=[{type:'text',text:'已确认规则与扣分单元 JSON：'+JSON.stringify({total:config.total,principles:config.principles,units:config.questions.map(q=>({key:questionKey(q),type:q.type,...(q.optionalFeedback?{optionalFeedback:true}:{}),kind:q.kind??'solution',required:q.required,notes:q.notes,prompt:q.prompt,answer:q.answer,...(q.referenceExcerpt?{unverifiedReferenceExcerpt:q.referenceExcerpt}:{}),partialCredit:q.partialCredit,...(q.parseWarning?{referenceWarning:q.parseWarning}:{}),...(q.referenceSources?.length?{referenceSources:q.referenceSources.map(s=>({referenceId:references.find(r=>r.sourceFileId===s.fileId)?.id??'missing',page:s.page,graphic:s.graphic}))}:{})}))})}];
   const system=guidance?SYSTEM+'\n优先级从高到低：平台固定规则及已确认的结构化扣分规则、课程级说明、作业级补充说明、本次重改说明。低优先级说明只能补充高优先级要求，冲突时忽略低优先级内容。自由文本不得改变计分单元、扣分分值、判定标准或输出格式。':SYSTEM;
   if(guidance)staticContent.push({type:'text',text:'本次批改说明 JSON：'+JSON.stringify({
     '课程级说明':guidance.course,
@@ -37,3 +38,5 @@ export function messagesFor(config:Config,references:{id:string;sourceFileId?:st
   for(const p of zoom)dynamic.push({type:'text',text:'学生原第 '+p.page+' 页局部放大 '+JSON.stringify(p.crop)},{type:'image_url',image_url:{url:p.data,detail:'high'}});
   return [{role:'system',content:system},{role:'user',content:staticContent},{role:'user',content:dynamic}];
 }
+
+export const OPTIONAL_PROMPT='先阅读本次作业补充说明，仅据其中清晰的选做范围，在对应大题增加 optionalEvidence 字段，逐字摘录含小节及题号的完整选做指令。整节选做时包括仅列题号的题目。其余题省略此字段。选做范围不明或有冲突时不得猜测。保留原材料的检查类型、题目与参考解；说明不能改变其余规则及输出格式。';

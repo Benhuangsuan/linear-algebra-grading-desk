@@ -1,3 +1,4 @@
+import {registerQuestionBatch} from './question-batch.js';
 import {checkWord,wordPages} from './word.js';
 import express, { type ErrorRequestHandler } from 'express';
 import multer from 'multer';
@@ -8,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { Store } from './store.js';
 import { inspectFile, normalizeFilename, inferIdentity } from './files.js';
 import { MockProvider, manualGrade } from './provider.js';
-import { configSchema, judgmentSchema, validateRows, rowsForConfirmation, configurationWarnings, GRADING_GUIDANCE_LIMIT, type Assignment, type Course, type Submission, type StoredFile, type History } from '../shared/domain.js';
+import { configSchema, hasGradingQuestions, judgmentSchema, validateRows, rowsForConfirmation, configurationWarnings, GRADING_GUIDANCE_LIMIT, type Assignment, type Course, type Submission, type StoredFile, type History } from '../shared/domain.js';
 import {courseConfig,parseCourseMaterials} from '../shared/course.js';
 import { inferredNameCorrection } from './identity.js';
 import { gradesCsv } from './grades-export.js';
@@ -44,6 +45,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
   const submission=(id:string)=>store.get<Submission>('submissions',id)??fail(404,'学生提交不存在');
   const busy=(s:Submission)=>{if(['queued','processing'].includes(s.status)) fail(409,'正在排队或处理中，请等待后再修改');};
   function save(s:Submission,action:string,regradeNote?:string) {const next={...s,revision:s.revision+1,updatedAt:now()};store.transaction(()=>{store.history(next,action,regradeNote);store.put('submissions',next);});return next;}
+  registerQuestionBatch(app,store,save,fail);
   const ai=new AiService(store,save,aiDependencies);
   app.use('/api',aiRoutes(ai));
   // Preserve deliberate identity edits, including edits that happen to equal an old inferred name.
@@ -114,7 +116,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
     const changed=JSON.stringify(a.config)!==JSON.stringify(b.config);const updated={...a,...b,version:a.version+(changed?1:0)};
     store.transaction(()=>{store.put('assignments',updated);if(changed)store.put('versions',{id:`${a.id}:${updated.version}`,assignmentId:a.id,version:updated.version,config:b.config,at:now()});
       if(b.regradeUnconfirmed) {
-        if(!b.config.confirmed||!b.config.questions.length)fail(400,'重算前请确认题目清单');
+        if(!b.config.confirmed||!hasGradingQuestions(b.config))fail(400,'重算前请确认题目清单');
         for(const s of store.all<Submission>('submissions').filter(s=>s.assignmentId===a.id&&s.status!=='confirmed')) save({...s,status:'queued',error:''},'明确请求按新规则重新 Mock');
       }
     });if(b.regradeUnconfirmed)void drain();res.json(updated);
@@ -178,7 +180,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
     const f=store.get<StoredFile>('files',req.params.id)??fail(404,'文件不存在');
     if(!/^[a-f0-9-]+\.(pdf|docx)$/.test(f.diskName))fail(400,'无效文件路径');
     res.setHeader('Content-Type',f.mime);res.setHeader('Content-Disposition',`${f.mime==='application/pdf'?'inline':'attachment'}; filename="document${f.mime==='application/pdf'?'.pdf':'.docx'}"; filename*=UTF-8''${encodeURIComponent(f.wordOriginal?f.name.replace(/\.docx?$/i,".pdf"):f.name)}`);
-    res.sendFile(resolve(store.uploads,f.diskName));
+    res.sendFile(f.diskName,{root:resolve(store.uploads)});
   });
   app.delete('/api/files/:id',async(req,res)=>{const f=store.get<StoredFile>('files',req.params.id)??fail(404,'文件不存在');const s=store.all<Submission>('submissions').find(s=>s.fileId===f.id);if(s)busy(s);store.delete('files',f.id);await removeFiles([f]);res.json({ok:true});});
   app.get('/api/files/:id/pages/:page',async(req,res)=>{
@@ -214,7 +216,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
   app.post('/api/assignments/:id/queue',(req,res)=>{
     if(!mockEnabled)fail(403,'模拟批改仅供开发测试，请使用人工评分或已授权的 AI 批改。');
     const a=assignment(req.params.id);const b=z.object({ids:z.array(z.string()).min(1).max(50),acknowledged:z.literal(true),replaceDraft:z.boolean().default(false)}).parse(req.body);
-    if(a.archived)fail(409,'请先取消归档');if(!a.config.confirmed||!a.config.questions.length)fail(400,'请先人工确认题目清单');
+    if(a.archived)fail(409,'请先取消归档');if(!a.config.confirmed||!hasGradingQuestions(a.config))fail(400,'请先人工确认题目清单');
     const selected=[...new Set(b.ids)].map(id=>submission(id));
     for(const s of selected){if(s.assignmentId!==a.id)fail(400,'提交不属于此作业');if(s.status==='confirmed')fail(409,'已确认成绩受保护，请先明确重新打开审核');busy(s);if(s.review && !b.replaceDraft)fail(409,'存在人工草稿，须明确确认重新生成。原记录会保留在历史中。');}
     store.transaction(()=>selected.forEach(s=>save({...s,status:'queued',error:''},'加入 Mock 队列')));void drain();res.json({queued:selected.length,paidCalls:0,warnings:configurationWarnings(a.config)});
@@ -223,7 +225,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
     const s=submission(req.params.id);busy(s);if(s.status==='confirmed')fail(409,'请先重开审核');const a=assignment(s.assignmentId);
     const b=z.object({replace:z.boolean().default(false),revision:z.number().int().optional(),expectedVersion:z.number().int().optional()}).parse(req.body??{});
     if(b.replace&&(b.revision!==s.revision||b.expectedVersion!==a.version||a.archived))fail(409,'记录、题目设置已更新或作业已归档，请刷新并核对后再重新人工评分。');
-    if(!a.config.confirmed||!a.config.questions.length)fail(400,'请先确认题目清单');
+    if(!a.config.confirmed||!hasGradingQuestions(a.config))fail(400,'请先确认题目清单');
     if(s.grade&&!b.replace) return res.json(s);
     let grade:ReturnType<typeof manualGrade>;try{grade=manualGrade(a);}catch(e){fail(400,e instanceof Error?e.message:'请先检查题目与扣分规则。');}
     const next=store.transaction(()=>{if(b.replace)store.history(s,'按当前题目重新人工评分前保留原记录');return save({...s,status:'review',grade,review:structuredClone(grade.rows),error:''},b.replace?'明确按当前题目重新人工评分':'开始纯人工评分');});
@@ -258,7 +260,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
     const report=b.acceptPendingReview?{manualReport:s.manualReport,reportBase:s.reportBase}:{manualReport:b.manualReport,reportBase:b.reportBase};
     res.json(save({...s,...report,review:rows,status:b.confirm?'confirmed':'review'},action));
   });
-  app.post('/api/submissions/:id/reopen',(req,res)=>{const s=submission(req.params.id);if(s.status!=='confirmed')fail(400,'当前记录不是已确认状态');res.json(save({...s,status:'review'},'明确重新打开审核'));});
+  app.post('/api/submissions/:id/reopen',(req,res)=>{const s=submission(req.params.id);if(s.status!=='confirmed')fail(400,'当前记录不是已确认状态');if(req.body?.revision!==undefined&&s.revision!==req.body.revision)fail(409,'记录已更新，请刷新后重新审核');res.json(save({...s,status:'review'},'明确重新打开审核'));});
   app.get('/api/submissions/:id/history',(req,res)=>{submission(req.params.id);res.json(store.all<{submissionId:string}>('history').filter(h=>h.submissionId===req.params.id).reverse());});
   app.get('/api/assignments/:id/export',(req,res)=>{
     const a=assignment(req.params.id);

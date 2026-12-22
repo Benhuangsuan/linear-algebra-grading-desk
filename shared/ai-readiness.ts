@@ -1,4 +1,4 @@
-import {questionKey,type Assignment,type StoredFile,type Submission} from './domain.js';
+import {skippedOptional,questionKey,type Assignment,type StoredFile,type Submission} from './domain.js';
 import {childrenOf,splitUnits} from './questions.js';
 import {unitConfig} from './units.js';
 import {aiSelectionReason} from './submission-state.js';
@@ -8,7 +8,7 @@ export type Blocker={code:string;message:string;settings?:boolean};
 /** Shared preflight for UI guidance and server preparation; no rendering or model calls. */
 export function gradingBlockers(a:Assignment,files:StoredFile[]):Blocker[]{
   const reasons:Blocker[]=[];const config=a.config;
-  const pending=config.questions.flatMap(q=>splitUnits(q)?childrenOf(q).filter(c=>c.confirmed===false).map(c=>questionKey(q)+' / '+c.label):[]);
+  const pending=config.questions.flatMap(q=>!skippedOptional(q)&&splitUnits(q)?childrenOf(q).filter(c=>c.confirmed===false).map(c=>questionKey(q)+' / '+c.label):[]);
   if(pending.length)reasons.push({code:'unchecked',settings:true,message:`还有 ${pending.length} 个独立计分的小问未核对（${pending.slice(0,6).join('；')}${pending.length>6?'等':''}）。请到“作业设置 → 题目清单与扣分规则”完成校对并保存。`});
   if(!config.questions.length)reasons.push({code:'questions',settings:true,message:'尚未保存题目清单，请到作业设置整理参考答案、核对题目并保存。'});
   else if(!config.confirmed)reasons.push({code:'rules',settings:true,message:'题目与扣分规则尚未确认，请到作业设置核对并保存。'});

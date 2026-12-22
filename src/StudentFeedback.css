@@ -1,0 +1,13 @@
+.submission .deduction-details .context{flex-wrap:wrap;row-gap:8px}
+.submission .feedback-copy{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.submission .feedback-quick{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
+.feedback-toast{position:fixed;z-index:1200;bottom:26px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;max-width:90vw;width:max-content;overflow-wrap:anywhere;padding:11px 20px;border-radius:10px;color:white;background:#44573b;box-shadow:0 4px 18px #38241122;pointer-events:none;font-size:15px}
+.feedback-toast svg{flex-shrink:0}
+.modal .feedback-manual{width:100%;min-height:140px;max-height:52vh;line-height:1.7;font-size:16px;resize:vertical}
+@media(max-width:650px){
+ .submission .deduction-details .context{column-gap:14px}
+ .submission .deduction-details .context :is(a,button){font-size:14px;gap:4px}
+ .submission .feedback-quick{gap:0;padding-block:6px}
+ .submission .feedback-quick button{font-size:13px;padding:3px 0;white-space:normal;line-height:1.45;text-align:left}
+ .submission .feedback-quick svg{display:none}
+}
