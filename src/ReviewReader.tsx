@@ -1,3 +1,5 @@
+import {adjacent,readerPlan,type LookAhead} from './reviewPlan';
+import {useReviewWarmup} from './reviewCache';
 import type {ReadingLocation} from './reviewLocation';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ChevronLeft,ChevronRight,ExternalLink,Minus,Plus,ScanLine,BookOpen,FileText} from 'lucide-react';
@@ -6,20 +8,26 @@ import {contentUrl} from './api';
 import ReviewPdf from './ReviewPdf';
 import {referencePages} from './referencePages';
 
-export function ReviewReader({start,file,row,question,files,zoom,setZoom,attach}:{
-  start:ReadingLocation;file:StoredFile;row:Judgment;question:Question;files:StoredFile[];zoom:number;
+export function ReviewReader({ahead,start,file,row,question,files,zoom,setZoom,attach}:{
+  ahead?:LookAhead;start:ReadingLocation;file:StoredFile;row:Judgment;question:Question;files:StoredFile[];zoom:number;
   setZoom:(n:number)=>void;attach?:(page:number)=>void
 }){
   const {linked:refs}=referencePages(question,files);
   const [ref,setRef]=useState(-1);
+  const [direction,setDirection]=useState(1);
   const [studentPage,setStudentPage]=useState(start.page);
   const [referencePage,setReferencePage]=useState(1);
   // Navigate on entry only, never while editing a verdict or manually turning pages.
-  useLayoutEffect(()=>{setRef(-1);setStudentPage(start.page)},[row.key]);
+  useLayoutEffect(()=>{setRef(-1);setDirection(1);setStudentPage(start.page)},[row.key]);
   const source=refs[ref],doc=source?.file??file;
   const page=source?referencePage:studentPage;
   const count=doc.pages??1;
+  useReviewWarmup(ahead?[
+    ...(source?adjacent(doc.id,page,count,[1,-1]):[]),
+    ...readerPlan(ahead,file,studentPage,direction,row,refs.map(r=>({id:r.file.id,page:r.page})))
+  ]:[]);
   function turn(n:number){
+    if(!source&&n!==page&&n>0&&n<=count)setDirection(n>page?1:-1);
     if(n>0&&n<=count)(source?setReferencePage:setStudentPage)(n);
   }
   const scroll=useRef<HTMLDivElement>(null);

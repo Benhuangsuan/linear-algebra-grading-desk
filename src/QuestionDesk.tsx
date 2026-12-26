@@ -1,3 +1,5 @@
+import {targetsFor} from './reviewPlan';
+import {reviewPair,useReviewWarmup} from './reviewCache';
 import {useEffect,useState} from 'react';
 import {ChevronDown,PanelLeft,RotateCcw,BookOpen,CircleHelp} from 'lucide-react';
 import {skippedOptional,type Assignment,type StoredFile,type Submission} from '../shared/domain';
@@ -7,7 +9,7 @@ import {SideReview} from './SideReview';
 import {Modal,Notice,useBeforeUnload} from './components';
 import './QuestionDesk.css';
 
-type Props={assignment:Assignment;files:StoredFile[];submissions:Submission[];onRefresh:()=>Promise<void>};
+type Props={assignment:Assignment;files:StoredFile[];submissions:Submission[];onRefresh:(saved?:Submission)=>Promise<void>};
 type Batch={group:Group;people:Person[]};
 type Reader={start:Submission;item:string;group:string;queue:string[]};
 const msg=(e:unknown)=>e instanceof Error?e.message:'操作未完成，请重试。';
@@ -41,6 +43,18 @@ export function QuestionDesk({assignment,files,submissions,onRefresh}:Props){
   const groups=collectQuestions(papers,mode);
   const shown=groups.filter(g=>passes(g,threshold));
   const duplicates=submissions.filter(s=>eligible(s,mode)).length-papers.length;
+  const target=shown.find(g=>g.id===open)??shown[0];
+  const upcoming=target?.people.filter(p=>{
+    if(open!==target.id||!filter)return ai||!p.noteOnly||!target.count;
+    if(optional)return filter===1?p.pending:filter===2?!p.pending:!p.noteOnly;
+    if(!ai)return filter===1?p.noteOnly:true;
+    return filter===1?p.noteOnly:filter===2?p.pending:p.waived;
+  });
+  useReviewWarmup(reader?[]:[
+    ...reviewPair(upcoming?.[0]?.s,upcoming?.[1]?.s,files,target?.key),
+    ...targetsFor(upcoming?.[0]?.s,files,target?.key).slice(1),
+    ...(upcoming??[]).slice(2,4).flatMap(p=>targetsFor(p.s,files,target?.key).slice(0,1))
+  ]);
   const versions=new Set(groups.map(g=>g.version)).size;
   useEffect(()=>{
     let active=true;

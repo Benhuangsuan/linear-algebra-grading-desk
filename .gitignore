@@ -46,3 +46,7 @@ exports/
 deployment-active*.json
 upgrade-ready.json
 .upgrade-id
+
+# Local test traces
+/reference-trace.json
+/student-trace.json

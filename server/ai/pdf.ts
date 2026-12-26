@@ -72,6 +72,7 @@ export async function renderPdf(bytes:Uint8Array,cacheRoot:string,crop?:Crop,{ma
     if(crop&&(crop.page<1||crop.page>pdf.numPages||crop.x<0||crop.y<0||crop.width<=0||crop.height<=0||crop.x+crop.width>1.00001||crop.y+crop.height>1.00001))throw new AiError('pdf_crop','放大区域或原页码无效',false,{stage:'prepare'});
     for(let n=1;n<=pdf.numPages;n++){
       if(crop&&n!==crop.page)continue;
+      await new Promise<void>(resolve=>setImmediate(resolve));
       const page=await pdf.getPage(n);
       try{
         const native=page.getViewport({scale:1});

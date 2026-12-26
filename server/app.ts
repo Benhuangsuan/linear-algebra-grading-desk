@@ -1,3 +1,4 @@
+import {registerDesk} from './desk.js';
 import {registerQuestionBatch} from './question-batch.js';
 import {checkWord,wordPages} from './word.js';
 import express, { type ErrorRequestHandler } from 'express';
@@ -75,6 +76,7 @@ export function createApp(dataDir:string,aiDependencies:AiDependencies={}) {
       }
     } finally {working=false;}
   }
+  registerDesk(app,store,mockEnabled);
   app.get('/api/state',(_req,res)=>res.json({...store.state(),mockEnabled}));
   app.get('/api/health',(_req,res)=>{const attempts=store.all('ai_calls').length;res.json({ok:true,version:APP_VERSION,provider:'mock',paidCalls:attempts?null:0,cloudAttempts:attempts,concurrency:1});});
   app.post('/api/courses',(req,res)=>{

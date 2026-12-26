@@ -1,8 +1,10 @@
+import {useDesk} from './useDesk';
+import {clearReviewCache,setGradingActive} from './reviewCache';
 import {QuestionDesk} from './QuestionDesk';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Layers, ArrowLeft, ChevronDown, Settings2, NotebookPen, LayoutGrid, BookOpen, Plus, ChevronRight, HelpCircle, FolderOpen } from 'lucide-react';
-import { type Assignment, type Course, type State } from '../shared/domain';
+import { type Assignment, type Course } from '../shared/domain';
 import { courseConfig } from '../shared/course';
 import { api } from './api';
 import { Modal, Notice, ActionMenu, useBeforeUnload } from './components';
@@ -15,19 +17,21 @@ import {APP_VERSION} from '../shared/version';
 const initial=new URLSearchParams(window.location.search);
 type Tab='students'|'questions'|'settings';
 const warm=document.documentElement.dataset.theme==="warm";function App(){
-  const [state,setState]=useState<State|null>(null);const [courseId,setCourseId]=useState(initial.get('course')??'');
+  const [courseId,setCourseId]=useState(initial.get('course')??'');
   const [assignmentId,setAssignmentId]=useState(initial.get('assignment')??'');const [tab,setTab]=useState<Tab>(initial.get('tab')==='questions'?'questions':initial.get('tab')==='settings'?'settings':'students');
-  const [error,setError]=useState('');const [dirty,setDirty]=useState(false);const [help,setHelp]=useState(false);
+  const {active,state,refresh,error,setError,handleError}=useDesk(assignmentId);const [dirty,setDirty]=useState(false);const [help,setHelp]=useState(false);
   const [courseModal,setCourseModal]=useState<Course|'new'|null>(null);const [newAssignment,setNewAssignment]=useState(false);const [showArchived,setShowArchived]=useState(false);
-  useBeforeUnload(dirty);
-  const refreshId=useRef(0);
-  const refresh=useCallback(async()=>{const id=++refreshId.current;const next=await api<State>('/state');if(id===refreshId.current){setState(next);setError('');}},[]);
-  const handleError=useCallback((e:unknown)=>setError(e instanceof Error?e.message:'操作失败'),[]);
-  useEffect(()=>{const sync=()=>void refresh().catch(handleError);const visible=()=>{if(document.visibilityState==='visible')sync();};sync();window.addEventListener('focus',sync);document.addEventListener('visibilitychange',visible);return()=>{window.removeEventListener('focus',sync);document.removeEventListener('visibilitychange',visible);};},[refresh,handleError]);
-  const queued=state?.submissions.some(s=>['queued','processing'].includes(s.status));
-  useEffect(()=>{if(!queued)return;const timer=setInterval(()=>void refresh().catch(handleError),1000);return()=>clearInterval(timer);},[queued,refresh,handleError]);
+  const [waiting,setWaiting]=useState(false);
+  useEffect(()=>{
+    const changed=(e:Event)=>setWaiting((e as CustomEvent<number>).detail>0);
+    window.addEventListener('desk-saving',changed);
+    return ()=>window.removeEventListener('desk-saving',changed);
+  },[]);
+  useEffect(()=>setGradingActive(active),[active]);
+  useBeforeUnload(dirty||waiting);
   const course=state?.courses.find(c=>c.id===courseId)??state?.courses[0];
   const assignment=state?.assignments.find(a=>a.id===assignmentId&&a.courseId===course?.id);
+  React.useLayoutEffect(()=>()=>clearReviewCache(),[assignment?.id]);
   const assignments=state?.assignments.filter(a=>a.courseId===course?.id)??[];
   const files=state?.files.filter(f=>f.assignmentId===assignment?.id)??[];
   const submissions=state?.submissions.filter(s=>s.assignmentId===assignment?.id)??[];
@@ -45,13 +49,14 @@ const warm=document.documentElement.dataset.theme==="warm";function App(){
 <button className="icon-button" title="新增课程" aria-label="新增课程" onClick={()=>navigate(()=>{setAssignmentId('');setCourseModal('new')})}><Plus size={18}/></button>
 {warm&&course&&<nav className="rail" aria-label="切换作业"><button className={!assignment?'current':''} onClick={()=>navigate(()=>setAssignmentId(''))}><LayoutGrid size={18}/>课程作业</button>{assignments.filter(a=>!a.archived).map(a=><button className={assignment?.id===a.id?'current':''} key={a.id} title={a.title} onClick={()=>navigate(()=>open(a))}>{a.title}</button>)}</nav>}<button className="guide" onClick={()=>setHelp(true)}><HelpCircle size={17}/><span>使用说明</span></button>
 </div></header>
-      {error&&<div className="connection-error"><Notice tone="danger">{error}<button className="text-button" onClick={()=>void refresh().catch(handleError)}>重试连接</button></Notice></div>}
+      {waiting&&<div role="status" className="desk-wait">保存仍在进行，请不要重复提交或关闭页面。</div>}
+    {error&&<div className="connection-error"><Notice tone="danger">{error}<button className="text-button" onClick={()=>void refresh().catch(handleError)}>重试连接</button></Notice></div>}
       {!state?<div className="loading-state">{error?'本地服务未连接':'正在打开…'}</div>:!course?<div className="content"><div className="empty-state"><FolderOpen size={32}/><h1>创建第一门课程</h1><button className="primary" onClick={()=>setCourseModal('new')}><Plus size={16}/>创建课程</button></div></div>:!assignment?<div className="content course-page">
         <div className="page-heading"><div className="heroText"><h1>{course.name}</h1></div><div className="toolbar"><button className="primary" onClick={()=>setNewAssignment(true)}><Plus size={16}/>新建作业</button><ActionMenu label="课程操作"><button onClick={()=>setCourseModal(course)}>课程设置</button><button className="danger-text" onClick={()=>void removeCourse()}>删除课程</button></ActionMenu></div></div>
         <div className="section-heading course-list-title"><h2>课程作业</h2><label className="checkbox"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/>显示归档</label></div>
         <div className="assignment-list"><div className="assignment-list-heading"><span>名称</span><span>范围</span><span>确认进度</span><span/></div>
-          {assignments.filter(a=>showArchived||!a.archived).map((a,i)=>{const ss=state.submissions.filter(s=>s.assignmentId===a.id);const n=ss.filter(s=>s.status==='confirmed').length;const done=n===ss.length&&n>0;return <div className={'assignment-row '+(done?'done':'')} key={a.id}><button className="assignment-open" onClick={()=>open(a)}><strong>{a.title}</strong>{a.archived&&<span className="row-state">已归档</span>}</button><span className="range">{a.scope?'习题 '+a.scope:'未设定范围'}</span>
-<div className="meter">{ss.length?<><progress aria-label="确认进度" value={n} max={ss.length}/><span>{n} / {ss.length}</span></>:<span>待上传</span>}</div><ActionMenu label={`作业操作 ${a.title}`}><button onClick={()=>{open(a);setTab('settings');}}>编辑设置</button><button onClick={()=>void archive(a)}>{a.archived?'取消归档':'归档作业'}</button><button className="danger-text" onClick={()=>void removeAssignment(a)}>删除作业</button></ActionMenu></div>;})}
+          {assignments.filter(a=>showArchived||!a.archived).map((a,i)=>{const count=state.counts.find(c=>c.id===a.id);const n=count?.confirmed??0,total=count?.total??0;const done=n===total&&n>0;return <div className={'assignment-row '+(done?'done':'')} key={a.id}><button className="assignment-open" onClick={()=>open(a)}><strong>{a.title}</strong>{a.archived&&<span className="row-state">已归档</span>}</button><span className="range">{a.scope?'习题 '+a.scope:'未设定范围'}</span>
+<div className="meter">{total?<><progress aria-label="确认进度" value={n} max={total}/><span>{n} / {total}</span></>:<span>待上传</span>}</div><ActionMenu label={`作业操作 ${a.title}`}><button onClick={()=>{open(a);setTab('settings');}}>编辑设置</button><button onClick={()=>void archive(a)}>{a.archived?'取消归档':'归档作业'}</button><button className="danger-text" onClick={()=>void removeAssignment(a)}>删除作业</button></ActionMenu></div>;})}
           {!assignments.filter(a=>showArchived||!a.archived).length&&<div className="list-empty">还没有作业，点击「新建作业」开始。</div>}
         </div>
       </div>:<><div className="assignment-header"><div className="page-heading"><button className="back" title="返回课程作业" aria-label="返回课程作业" onClick={()=>navigate(()=>setAssignmentId(''))}><ArrowLeft size={21}/></button><div><h1>{assignment.title}</h1></div>{tab!=='settings'&&<button className="settingsLink qd-link" onClick={()=>navigate(()=>setTab(tab==='questions'?'students':'questions'))}><Layers size={17}/>{tab==='questions'?'返回学生作业':'按题复核'}</button>}<button className="settingsLink" onClick={()=>navigate(()=>setTab(tab==='settings'?'students':'settings'))}>{tab!=='settings'?<><Settings2 size={17}/>作业设置</>:'返回学生作业'}</button><ActionMenu label="当前作业操作"><button onClick={()=>navigate(()=>void archive(assignment))}>{assignment.archived?'取消归档':'归档作业'}</button><button className="danger-text" onClick={()=>navigate(()=>void removeAssignment(assignment))}>删除作业</button></ActionMenu></div></div>

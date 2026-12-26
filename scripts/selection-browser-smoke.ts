@@ -89,13 +89,13 @@ try{
   await page.getByRole('button',{name:'清空选择',exact:true}).click();const retained=(await state()).submissions.find(s=>s.assignmentId===second.a.id&&s.studentName==='DeleteTwo')!;await page.request.delete(url+'/api/files/'+retained.fileId);await focusSync();
   await page.locator('.quick button').filter({hasText:'全部'}).click();await row('ManualDraft').getByRole('button',{name:'更多操作 ManualDraft',exact:true}).click();await page.getByRole('button',{name:'删除作业',exact:true}).click();await expect(rows).toHaveCount(3);
   await page.reload();await expect(rows).toHaveCount(3);await expect(rows.locator('input:checked')).toHaveCount(0);
-  // A delayed old /state response must not undo a newer in-app refresh.
-  const stale=await state();let blocked=false;let firstRequest=true;let releaseStale=()=>{};const staleGate=new Promise<void>(r=>releaseStale=r);
-  await page.route(url+'/api/state',async route=>{if(firstRequest){firstRequest=false;blocked=true;await staleGate;await route.fulfill({json:stale});}else await route.continue();});
+  // A delayed old /desk response must not undo a newer in-app refresh.
+  let hits=0;let blocked=false;let firstRequest=true;let releaseStale=()=>{};const staleGate=new Promise<void>(r=>releaseStale=r);
+  await page.route(url+'/api/desk**',async route=>{hits++;if(firstRequest){firstRequest=false;const response=await route.fetch();blocked=true;await staleGate;await route.fulfill({response});}else await route.continue();});
   await focusSync();await expect.poll(()=>blocked).toBe(true);
   const racing=await page.request.post(url+'/api/assignments/'+second.a.id+'/files',{multipart:{kind:'student',file:{name:'RefreshRace.pdf',mimeType:'application/pdf',buffer:bytes}}});expect(racing.ok()).toBe(true);
-  await focusSync();await expect(row('RefreshRace')).toHaveCount(1);const oldResponse=page.waitForResponse(url+'/api/state');releaseStale();await oldResponse;await expect(row('RefreshRace')).toHaveCount(1);
-  const raceSubmission=(await state()).submissions.find(s=>s.assignmentId===second.a.id&&s.studentName==='RefreshRace')!;await page.request.delete(url+'/api/files/'+raceSubmission.fileId);await page.unroute(url+'/api/state');await focusSync();await expect(rows).toHaveCount(3);
+  await focusSync();await focusSync();await page.waitForTimeout(220);expect(hits).toBe(1);releaseStale();await expect(row('RefreshRace')).toHaveCount(1);
+  const raceSubmission=(await state()).submissions.find(s=>s.assignmentId===second.a.id&&s.studentName==='RefreshRace')!;await page.request.delete(url+'/api/files/'+raceSubmission.fileId);expect(hits).toBe(2);await page.unroute(url+'/api/desk**');await focusSync();await expect(rows).toHaveCount(3);
   await page.setViewportSize({width:390,height:1000});expect(await page.locator('body').evaluate(el=>el.scrollWidth)).toBe(390);await page.screenshot({path:join(dir,'selection-mobile.png'),fullPage:true});
   expect(runtime.store.all<AiCall>('ai_calls').filter(c=>c.purpose==='grade').map(c=>c.submissionId)).toEqual(calls);expect(runtime.store.all<AiBatch>('ai_batches').every(b=>b.status==='completed')).toBe(true);expect(errors).toEqual([]);
   console.log('2.2 状态同步浏览器验收通过：不刷新连续批次、Mock/AI/人工/待确认筛选、搜索范围、残留选择清理、跨标签失效预估/重新授权、显式重批入口、刷新及390px；仅合成PDF和模拟API。输出：'+dir);

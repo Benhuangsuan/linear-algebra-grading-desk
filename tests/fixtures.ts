@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path';
 
 /** All fixtures are invented; no course attachments or existing database are read. */
 export function testDirectory(prefix:string){
-  const root=resolve('codex输出/codex工作区');mkdirSync(root,{recursive:true});
+  const root=resolve('codex工作区');mkdirSync(root,{recursive:true});
   return mkdtempSync(join(root,prefix));
 }
 export const referenceTexts=[

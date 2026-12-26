@@ -36,12 +36,20 @@ export function AiControls({assignment,courseGuidance,submissions,files,selected
   const reload=async()=>setOverview(await api('/assignments/'+assignment.id+'/ai'));
   useEffect(()=>{
     if(!open)return;let active=true;void api<ProviderStatus[]>('/ai/providers').then(p=>{if(active)setProviders(p);}).catch(e=>{if(active)setError(e instanceof Error?e.message:String(e));});
-    const sync=()=>Promise.all([reload(),onRefresh()]).catch(e=>{if(active)setError(e instanceof Error?e.message:String(e));});void sync();const t=window.setInterval(()=>void sync(),2000);return()=>{active=false;window.clearInterval(t);};
+    let timer:number;
+    async function sync(){
+      try{if(!document.hidden)await Promise.all([reload(),onRefresh()])}
+      catch(e){if(active)setError(e instanceof Error?e.message:String(e))}
+      if(active)timer=window.setTimeout(sync,2000);
+    }
+    void sync();return()=>{active=false;window.clearTimeout(timer)};
+
   },[open,assignment.id,onRefresh]);
   useEffect(()=>{
     if(!open||!job)return;let active=true;
     const poll=async()=>{try{const r=await api<CheckResult>('/assignments/'+assignment.id+'/ai/check/'+job.id);if(!active||live.current!==job.context)return;setChecks(old=>({...old,...Object.fromEntries(r.items.map(i=>[i.submissionId,{...i,context:job.context,revision:job.revisions[i.submissionId]}]))}));if(r.done)setJob(null);}catch(e){if(active){setError(e instanceof Error?e.message:String(e));setJob(null);}}};
-    void poll();const t=window.setInterval(()=>void poll(),400);return()=>{active=false;window.clearInterval(t);};
+    let t:number;async function tick(){if(!document.hidden)await poll();if(active)t=window.setTimeout(tick,400)}
+    void tick();return()=>{active=false;window.clearTimeout(t);};
   },[open,job,assignment.id]);
   async function act(action:()=>Promise<void>){setBusy(true);setError('');setMessage('');try{await action();}catch(e){setError(e instanceof Error?e.message:'操作失败');await onRefresh().catch(()=>{});}finally{setBusy(false);}}
   const checkGeneration=useRef(0)

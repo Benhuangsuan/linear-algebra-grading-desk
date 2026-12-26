@@ -62,9 +62,9 @@ function Read-Deployment {
         $version = [string]$config.Version
         $selectedPort = [string]$config.Port
         $identityPath = Join-Path $data '.upgrade-id'
-        if ($version -ne '2.16.10' -or !$config.Id -or !(Test-Path -LiteralPath $identityPath -PathType Leaf) -or
+        if ($version -ne '2.17.3' -or !$config.Id -or !(Test-Path -LiteralPath $identityPath -PathType Leaf) -or
             [IO.File]::ReadAllText($identityPath) -cne $config.Id) { Stop-Launch '升级配置与原数据不匹配，已停止启动。' }
-        $startup = Join-Path $root 'upgrade-v2.16.ps1'
+        $startup = Join-Path $root 'upgrade-v2.17.ps1'
         $arguments = @{ Start = $true }
         if (!(Test-Path -LiteralPath $startup -PathType Leaf)) { Stop-Launch '缺少升级后的启动脚本，请保留原数据并核对升级目录。' }
     } else {

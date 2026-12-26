@@ -22,3 +22,19 @@ export function changeVerdict(config:Config,q:Question,row:Judgment,value:string
     ...(q.optionalFeedback&&verdict==='missing'?{teacherNote:undefined}:{}),
     reason:q.optionalFeedback&&verdict==='missing'?'':value==='missing'?'未做。':value==='not_found'?'未检索到作答，暂按漏做处理。':pending?'需人工核对。':value==='error'&&choice(row)==='error'?row.reason:''};
 }
+
+export function editedDeduction(row:Judgment,base:Judgment){
+  return row.key===base.key && Number(row.deduction)>0 &&
+    row.recognition!=='uncertain' && row.verdict!=='uncertain' &&
+    row.reason.trim()!=='' && row.reason.trim()!==base.reason.trim();
+}
+
+// Compare with the last saved draft so undoing an edit restores the pending state.
+export function reviewedDraft(rows:Judgment[],saved:Judgment[]){
+  const original=new Map(saved.map(r=>[r.key,r]));
+  return rows.map(row=>{
+    const base=original.get(row.key);
+    return base&&editedDeduction(row,base)
+      ?{...row,reviewed:true,needsReview:false,reviewReason:''}:row;
+  });
+}

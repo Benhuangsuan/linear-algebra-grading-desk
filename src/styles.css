@@ -401,3 +401,5 @@ button:hover,.button:hover,.workspace-toolbar .toolbar .primary:hover,.workspace
 .optional-preview .optional-actions{overflow:visible;max-height:none}
 .optional-preview .optional-actions button{font-size:15px}
 .optional-skipped p{margin:10px 0}
+
+.desk-wait{position:fixed;inset:10px 10% auto;z-index:10000;background:#fff2de;color:#833721;padding:12px;border-radius:8px;text-align:center;pointer-events:none}

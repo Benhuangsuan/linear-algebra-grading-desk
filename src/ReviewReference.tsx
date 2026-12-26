@@ -1,3 +1,5 @@
+import {adjacent} from './reviewPlan';
+import {useReviewWarmup} from './reviewCache';
 import {useId,useRef,useState} from 'react';
 import {BookOpen,ChevronDown,ChevronLeft,ChevronRight,ExternalLink,Maximize2,Minimize2,Minus,Plus} from 'lucide-react';
 import {questionKey,type Question,type StoredFile} from '../shared/domain';
@@ -51,6 +53,7 @@ function ReferenceView({pdfs,linked,number,zoom,setZoom,large,setLarge}:Sources&
   const file=pdfs.find(f=>f.id===target?.fileId);
   const page=target?.page??1;
   const count=file?.pages??0;
+  useReviewWarmup(file?adjacent(file.id,page,count,[1,-1]):[],true);
   const current=linked.findIndex(s=>s.file.id===file?.id&&s.page===page);
   const compact=linked.length===1&&pdfs.length===1;
   const external=file&&<a href={contentUrl(file.id)+'#page='+page} target="_blank" rel="noreferrer"

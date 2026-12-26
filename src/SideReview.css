@@ -166,3 +166,13 @@ fieldset .sr-warning{margin-bottom:14px;border-radius:8px}
 .sr-locator{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 16px 9px;font-size:13px;color:#795439;background:#fffefa}
 .sr-locator button{padding:3px 8px;font-size:13px}
 @media(max-width:760px){.sr-locator{padding:0 6px 5px;gap:4px;font-size:12px}.sr-locator button{font-size:12px;padding:2px 5px}}
+
+.reason-field{min-width:0;margin-bottom:10px}
+.reason-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.reason-head label,.sr-dialog fieldset .reason-head label{margin:0;font-weight:600}
+.reason-field .reason-head button{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:#963e20;background:#fbefe3;border:0;border-radius:7px;padding:4px 9px;cursor:pointer}
+.reason-field .reason-head button:hover,.reason-field .reason-list button:hover{background:#f4e2d0}
+.reason-field textarea{width:100%;margin-top:7px}
+.reason-list{display:grid;gap:6px;max-height:min(32vh,300px);overflow:auto;overscroll-behavior:contain;padding:8px;background:#f8f5ef;border-radius:9px;margin-top:6px}
+.reason-field .reason-list button{display:block;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-size:14px;line-height:1.6;background:#fffefa;border:1px solid #e7ddd2;padding:8px 11px;border-radius:6px}
+.reason-list small{display:block;color:#80644f;font-size:12px;margin-bottom:3px}

@@ -6,7 +6,7 @@ import { resolve, join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { summarize, deductionRows, type State } from '../shared/domain.js';
 
-const work=resolve('codex输出/codex工作区');mkdirSync(work,{recursive:true});
+const work=resolve('codex工作区');mkdirSync(work,{recursive:true});
 const dataDir=mkdtempSync(join(work,'stage2-browser-'));const port=3108;const url=`http://127.0.0.1:${port}`;
 const pdf=await PDFDocument.create();for(let i=0;i<3;i++)pdf.addPage([450,640]).drawText(`Synthetic homework / page ${i+1}`,{x:35,y:570,size:23});
 const bytes=await pdf.save();
@@ -39,7 +39,7 @@ try {
   await expect(page.locator('canvas, iframe, img')).toHaveCount(0);await expect(page.locator('.deduction-item')).toHaveCount(0);
   await page.screenshot({path:join(work,'stage2-学生作业列表.png')});
   await rows.first().locator('.deduction-toggle').click();
-  const s=(await getState()).submissions[0];const affected=deductionRows(s.grade!.config,s.review!).filter(r=>(r.deduction??0)>0||r.deduction===null||r.recognition==='uncertain');
+  const s=(await getState()).submissions[0];const affected=deductionRows(s.grade!.config,s.review!).filter(r=>(r.deduction??0)>0||r.deduction===null||r.needsReview||!!r.teacherNote?.trim()||r.recognition==='uncertain');
   await expect(rows.first().locator('.deduction-item')).toHaveCount(affected.length);
   await rows.first().getByRole('button',{name:'更多操作 测试甲',exact:true}).click();await page.locator('.menu-items').getByRole('button',{name:'修改评分',exact:true}).click();
   for(const key of s.grade!.config.questions.map(q=>q.section+' / '+q.number+(q.part?' / '+q.part:''))){await page.getByLabel('选择题目',{exact:true}).selectOption(key);await page.getByRole('button',{name:'已核对这一项',exact:true}).click();}
@@ -67,7 +67,7 @@ try {
   await expect(rows.nth(1).getByRole('button',{name:'确认成绩'})).toBeVisible();
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:join(work,'stage2-展开扣分点.png')});
   const address=page.url();await page.reload();await expect(page.getByRole('heading',{name:'第 1 次作业',exact:true})).toBeVisible();await expect(rows).toHaveCount(3);if(page.url()!==address)throw new Error('刷新后路由丢失');
-  await stop();await start();await page.reload();await expect(rows.first()).toHaveClass(/confirmed/);await expect(rows).toHaveCount(3);
+  await page.goto('about:blank');await stop();await start();await page.goto(address);await expect(rows.first()).toHaveClass(/confirmed/);await expect(rows).toHaveCount(3);
   for(const width of [700,390]){await page.setViewportSize({width,height:1000});await expect.poll(()=>page.locator('body').evaluate(el=>el.scrollWidth)).toBe(width);}
   await page.screenshot({path:join(work,'stage2-窄屏列表.png'),fullPage:true});
   if(errors.length)throw new Error(errors.join('\n'));

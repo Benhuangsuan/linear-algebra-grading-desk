@@ -1,3 +1,4 @@
+import {reviewedDraft} from '../src/reviewActions.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
@@ -74,7 +75,7 @@ test('保留扣分追加备注也完成本题复核，取消仅检查完成题�
  assert.equal(b.next.verdict,'completed');assert.deepEqual(b.next.pages,[]);assert.equal(b.next.deduction,0);assert.equal(r.deduction,.2);
 });
 test('批量修改和撤销原子执行，拒绝错题、重复、过期、已确认及归档记录，重启可撤销',async()=>{
- const root=resolve('../../codex工作区');mkdirSync(root,{recursive:true});
+ const root=resolve('codex工作区');mkdirSync(root,{recursive:true});
  const dir=mkdtempSync(resolve(root,'question-batch-'));
  let runtime=createApp(dir,{env:{}});
  let server=runtime.app.use(runtime.errorHandler).listen(0,'127.0.0.1');await once(server,'listening');
@@ -154,4 +155,28 @@ test('选做题批量保留、覆盖及移除均完成单题复核，不影响�
   assert.throws(()=>planEdit(s,group,{...edit,correction:'replace'}));
   s.review![0].needsReview=true;assert.throws(()=>planEdit(s,group,edit));
   s.review![0].needsReview=false;s.status='confirmed';assert.throws(()=>planEdit(s,group,edit));
+});
+
+test('同屏修改扣分理由仅复核实际修改的题，保留分值、原建议与其他题状态',()=>{
+  const s=sample('1'),base=s.review![0];
+  const other={...base,key:'other'};
+  const pending={...base,needsReview:true,reviewReason:'待核实'};
+  const changed={...pending,reason:'计算第二步的符号有误'};
+  const result=reviewedDraft([changed,other],[other,pending]);
+  assert.deepEqual(result[0],{...changed,reviewed:true,needsReview:false,reviewReason:''});
+  assert.equal(result[1],other);
+  assert.equal(s.grade!.rows[0].reason,'原始错误');
+  assert.equal(s.grade!.rows[0].reviewed,false);
+  s.review=reviewedDraft([changed],[pending]);
+  assert.equal(collectQuestions([s],'ai')[0].people[0].pending,false);
+  assert.equal(s.status,'review');
+});
+test('同屏未实改、清空、撤回、未定判定、无扣分不自动复核，手动核对仍保留',()=>{
+  const base=sample('2').review![0];
+  for(const patch of [{},{pages:[2]},{reason:'  原始错误 '},{reason:' '},{reason:'改',deduction:0},
+    {reason:'改',deduction:null},{reason:'改',recognition:'uncertain' as const},{reason:'改',verdict:'uncertain' as const}]){
+    const row={...base,...patch};
+    assert.equal(reviewedDraft([row],[base])[0].reviewed,false);
+  }
+  assert.equal(reviewedDraft([{...base,reviewed:true}],[base])[0].reviewed,true);
 });
